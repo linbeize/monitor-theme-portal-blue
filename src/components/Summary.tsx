@@ -1,7 +1,7 @@
 import { Fragment } from "react"
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, Gauge, Server } from "lucide-react"
 
-import { Card } from "@/components/ui/card"
+import { Card, CardTitle } from "@/components/ui/card"
 import { speedHistory, type Node } from "@/lib/api"
 import { bytes, fleetParts, rate } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -10,12 +10,12 @@ function Tile({ icon: Icon, label, children }: {
   icon: typeof Server; label: string; children: React.ReactNode
 }) {
   return (
-    <Card className="gap-0 p-3">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <Card className="min-w-0">
+      <CardTitle>
         <Icon className="size-3.5" />
         {label}
-      </div>
-      {children}
+      </CardTitle>
+      <div className="flex flex-1 flex-col px-3 pt-2 pb-3">{children}</div>
     </Card>
   )
 }
@@ -120,8 +120,8 @@ export function Summary({ nodes, group }: { nodes: Node[]; group: string | null 
         <div className="mt-auto pt-1">
           <Spark
             series={[
-              { values: history.map((s) => s.rx), className: "text-foreground" },
-              { values: history.map((s) => s.tx), className: "text-muted-foreground" },
+              { values: history.map((s) => s.rx), className: "text-ok" },
+              { values: history.map((s) => s.tx), className: "text-chart-1" },
             ]}
           />
         </div>

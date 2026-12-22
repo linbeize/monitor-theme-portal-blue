@@ -5,6 +5,7 @@ import {
 } from "recharts"
 
 import { Badge } from "@/components/ui/badge"
+import { Card, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Country, Status } from "@/components/NodeCard"
 import { api, type Node } from "@/lib/api"
@@ -75,8 +76,8 @@ const RESOURCE_SERIES = {
 // Painted in the card's colours: recharts draws a white box, on which the dark
 // palette's near-white series would measure 1.2:1. `backgroundColor` rather
 // than the shorthand, so it replaces recharts' own key instead of sitting beside
-// it. The entries take the text colour rather than their series' grey, the
-// lighter of which fall short of 4.5:1 as text; where a chart has several
+// it. The entries take the text colour rather than their series' own, some of
+// which fall short of 4.5:1 as text; where a chart has several
 // series, `swatched` puts each line's mark beside its entry instead.
 const TOOLTIP = {
   isAnimationActive: false,
@@ -133,13 +134,8 @@ function swatched(text: string, name: unknown, stroke: unknown, dash?: string): 
 // and a rate axis of 1 KB/s to 100 MB/s its 10 MB/s label and two gridlines.
 const VALUE_AXIS = { ...AXIS, width: 68, interval: 0 }
 
-// The palette is greyscale, so lightness alone is exhausted after two or three
-// series and the dash pattern carries the rest.
-// ponytail: the dash period is shorter than the jitter once every ping in the
-// window is on the chart, so at the day range a dotted line and a dashed one both
-// read as texture and only lightness separates them. A muted colour palette was
-// built and measured but not adopted; restoring it means five oklch pairs and
-// dropping `dash`.
+// Hue tells the lines apart; the dash pattern says the same again for a reader who
+// cannot separate two of the hues.
 const PALETTE = [
   { stroke: "var(--color-chart-1)", dash: undefined },
   { stroke: "var(--color-chart-3)", dash: "6 3" },
@@ -156,7 +152,7 @@ const TABS = [
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h4 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h4>
+      <h4 className="mb-2 border-l-3 border-brand pl-2 text-xs font-bold">{title}</h4>
       <div className="h-40 w-full text-muted-foreground">{children}</div>
     </div>
   )
@@ -174,8 +170,8 @@ function Tab({ active, onClick, narrow = false, children }: {
     <button
       aria-pressed={active}
       onClick={onClick}
-      className={`rounded-md py-1 text-xs transition-colors ${narrow ? "px-1.5 sm:px-2.5" : "px-2.5"} ${
-        active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+      className={`rounded-md border py-1 text-xs transition-colors ${narrow ? "px-1.5 sm:px-2.5" : "px-2.5"} ${
+        active ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:border-hover hover:text-foreground"
       }`}
     >
       {children}
@@ -204,30 +200,52 @@ function despikeWindow(points: { ts: number }[]): number {
 function Fact({ label, value }: { label: string; value?: string | number | null }) {
   if (value === null || value === undefined || value === "") return null
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 border-b border-dashed pb-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate text-sm">{value}</dd>
+      <dd className="mt-0.5 truncate text-sm" title={String(value)}>{value}</dd>
     </div>
   )
 }
 
-export function NodeDetail({ node, historyDays }: { node: Node; historyDays: number }) {
+export function NodeDetail({ node, historyDays, onHome, onGroup }: {
+  node: Node
+  historyDays: number
+  onHome: () => void
+  onGroup: (group: string) => void
+}) {
   const m = node.metrics
   return (
-    <div className="space-y-4">
-      {/* Wraps below the name on a phone, where the badges beside it would
-          leave a 320px screen two characters of it. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="space-y-3">
+      <Card>
+      <CardTitle className="font-normal text-muted-foreground">
+        <nav aria-label="当前位置" className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 max-sm:hidden">当前位置：</span>
+          <button className="shrink-0 hover:text-destructive" onClick={onHome}>首页</button>
+          <span aria-hidden>›</span>
+          {node.group && (
+            <>
+              <button className="max-w-40 truncate hover:text-destructive" onClick={() => onGroup(node.group!)}>{node.group}</button>
+              <span aria-hidden>›</span>
+            </>
+          )}
+          <span className="truncate font-bold text-brand-ink">{node.name}</span>
+        </nav>
+      </CardTitle>
+      <div className="space-y-4 p-4">
+      {/* An article's heading: the name centred, its particulars beneath. */}
+      <div className="space-y-2 border-b border-dashed pb-3">
+        <div className="flex min-w-0 items-center justify-center gap-2">
           <Country node={node} />
-          <h2 className="truncate text-lg font-medium" title={node.name}>{node.name}</h2>
+          <h2 className="truncate text-2xl font-bold" title={node.name}>{node.name}</h2>
         </div>
-        <Status node={node} />
-        {node.agent_version && (
-          <Badge className="font-normal">
-            agent {node.agent_version}
-          </Badge>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Status node={node} />
+          {node.agent_version && (
+            <Badge className="font-normal">
+              agent {node.agent_version}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {/* One flat grid of facts: one machine's spec sheet, where a box around
@@ -262,8 +280,15 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
       {node.remark && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{node.remark}</p>
       )}
+      </div>
+      </Card>
 
-      <NodeHistory nodeId={node.id} historyDays={historyDays} memTotal={node.mem_total} diskTotal={node.disk_total} />
+      <Card className="min-w-0">
+        <CardTitle>历史数据</CardTitle>
+        <div className="space-y-4 p-4">
+          <NodeHistory nodeId={node.id} historyDays={historyDays} memTotal={node.mem_total} diskTotal={node.disk_total} />
+        </div>
+      </Card>
     </div>
   )
 }
@@ -499,7 +524,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
 
   return (
     <>
-      <div className="space-y-2 border-t pt-4">
+      <div className="space-y-2">
         <div className="flex gap-1">
           {TABS.map((t) => (
             <Tab key={t.key} active={tab === t.key} onClick={() => setTab(t.key)}>
@@ -527,7 +552,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                 type="checkbox"
                 checked={smooth}
                 onChange={(e) => setSmooth(e.target.checked)}
-                className="accent-foreground"
+                className="accent-brand"
               />
               削峰
             </label>
@@ -557,7 +582,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                 ? { height: `calc(100svh - ${Math.round(chartTop)}px - 1rem)` }
                 : undefined
             }
-            className="flex min-h-72 flex-col gap-3">
+            className="flex min-h-96 flex-col gap-3">
             {/* `min-h-0` is what makes `flex-1` a real number rather than the
                 content's own height: ResponsiveContainer reads its parent, and
                 a flex child not told it may shrink reports whatever the SVG

@@ -6,7 +6,7 @@ import {
 } from "simple-icons"
 
 import { Badge } from "@/components/ui/badge"
-import { Card } from "@/components/ui/card"
+import { Card, CardTitle } from "@/components/ui/card"
 import { Meter } from "@/components/Meter"
 import type { Node } from "@/lib/api"
 import { baseOf, bytes, daysUntil, deployed, FOREVER, osName, pair, percent, rate, sinceSeen, uptime } from "@/lib/format"
@@ -200,33 +200,32 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
       // column and scroll the page sideways. The truncate inside only takes effect
       // once the card is allowed to be narrower.
       className={cn(
-        "min-w-0 cursor-pointer gap-0 p-4 transition-colors hover:border-ring",
+        "group min-w-0 cursor-pointer outline-none focus-visible:border-hover focus-visible:ring-2 focus-visible:ring-ring",
         down && "border-down/45 bg-down-frost hover:border-down/80",
       )}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(node.id))}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Country node={node} />
-            <h3 className="truncate font-medium" title={node.name}>{node.name}</h3>
-          </div>
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-            {node.os && <OsIcon os={node.os} />}
-            <span className="truncate">
-              {node.os
-                ? [node.virt !== "none" && node.virt, node.arch].filter(Boolean).join(" · ")
-                : "等待首次上报"}
-            </span>
-          </p>
-        </div>
-        {/* State right, identity left, one line each. */}
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <Status node={node} />
-          <Expiry node={node} />
-        </div>
+      {/* The bar holds what the machine is called and whether it is up; what it
+          runs and when it expires share the line beneath. */}
+      <CardTitle className={cn(down && "border-down/25 from-transparent to-transparent")}>
+        <Country node={node} />
+        <h3 className="min-w-0 flex-1 truncate group-hover:text-destructive" title={node.name}>{node.name}</h3>
+        <Status node={node} />
+      </CardTitle>
+
+      <div className="px-3 pt-2.5 pb-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          {node.os && <OsIcon os={node.os} />}
+          <span className="truncate">
+            {node.os
+              ? [node.virt !== "none" && node.virt, node.arch].filter(Boolean).join(" · ")
+              : "等待首次上报"}
+          </span>
+        </p>
+        <span className="shrink-0"><Expiry node={node} /></span>
       </div>
 
       {/* One layout for both states: a disconnected node still knows its
@@ -239,7 +238,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
               totals in full. A filter on this block rather than a backdrop
               over the card leaves the name row and its stacking untouched. */}
           <div className={cn(down && "opacity-40 blur-[3px]")}>
-            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
               {/* The core count belongs beside the word CPU: it is what the
                   percentage and the load averages are both measured against. */}
               <Meter
@@ -265,7 +264,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
               />
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-4 text-xs">
+            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-dashed pt-3 text-xs">
               <span className="tnum inline-flex items-center gap-1.5">
                 <ArrowDown className="size-3 text-muted-foreground" />
                 {m ? rate(m.net_rx) : "—"}
@@ -307,6 +306,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
           还没有接入。在后台生成安装命令并执行一次。
         </p>
       )}
+      </div>
     </Card>
   )
 })

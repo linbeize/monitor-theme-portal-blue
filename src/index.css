@@ -11,44 +11,49 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A 2013 Chinese portal: light grey page, white boxes in dashed rules, sky-blue
+   title text, a near-black navigation bar, and orange wherever the pointer is. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.18 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0 0);
-  --primary: oklch(0.18 0 0);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0 0);
-  --secondary-foreground: oklch(0.18 0 0);
-  --muted: oklch(0.955 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.18 0 0);
-  --destructive: oklch(0.3 0 0);
-  --border: oklch(0.9 0 0);
-  --ring: oklch(0.62 0 0);
-  /* Up to five probe lines share the latency chart. Each step clears 3:1
-     against the ground (13.6 down to 3.6) and sits about 1.4 from the next;
-     the dash patterns separate what lightness cannot. */
-  --chart-1: oklch(0.3 0 0);
-  --chart-2: oklch(0.38 0 0);
-  --chart-3: oklch(0.46 0 0);
-  --chart-4: oklch(0.54 0 0);
-  --chart-5: oklch(0.62 0 0);
-  /* Greyscale has no green or amber, so lightness carries both: --ok draws the
-     download line, lighter than the upload's --chart-1, and --warn an expiry
-     within a week, darker than the muted text beside it. */
-  --ok: oklch(0.62 0 0);
-  --warn: oklch(0.44 0 0);
-  /* The status dot. Each clears 3:1 against the card (3.7 and 5.5), and 1.5:1
-     against the other, the separation red-green colour blindness still
-     perceives. */
+  --radius: 0.3125rem;
+  --background: #f2f2f2;
+  --foreground: #323232;
+  --card: #fff;
+  --card-foreground: #323232;
+  /* The sky blue fills bars and blocks. As text on white it measures 3.2:1, so
+     anything read in blue takes the deeper --brand-ink, 5.3:1. */
+  --brand: #2598ce;
+  --brand-ink: #17719c;
+  --hover: #f90;
+  --primary: #17719c;
+  --primary-foreground: #fff;
+  --secondary: #e8e8e8;
+  --secondary-foreground: #323232;
+  --muted: #e9ecee;
+  --muted-foreground: #6b6b6b;
+  --accent: #e8f3f9;
+  --accent-foreground: #17719c;
+  --destructive: #c30;
+  --border: #d4d4d4;
+  --ring: #2598ce;
+  /* The title bar's gradient, and the navigation bar's. */
+  --bar-from: #fff;
+  --bar-to: #f0f3f5;
+  --nav-from: #454545;
+  --nav-to: #222;
+  /* Up to five probe lines share the latency chart, told apart by hue and by
+     dash pattern. Each clears 3:1 against the box. */
+  --chart-1: #1f82b5;
+  --chart-2: #cc5f12;
+  --chart-3: #2e8b57;
+  --chart-4: #8a5cb8;
+  --chart-5: #737b85;
+  /* --ok draws the download line against the upload's blue; --warn marks an
+     expiry within a week. */
+  --ok: #d06f00;
+  --warn: #b85000;
   --online: oklch(0.6 0.16 150);
   --offline: oklch(0.52 0 0);
-  /* The offline card: a dark red the eye finds across a full grid, the only
-     status hue besides the online dot. --down-tint is how much of it tints the
-     card; the label measures 7.3:1 against that tint. */
+  /* The offline card. --down-tint is how much of the red tints the card. */
   --down: oklch(0.45 0.15 25);
   --down-tint: 6%;
 }
@@ -57,36 +62,37 @@
    scrollbars -- in the dark palette as well. */
 .dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.98 0 0);
-  --card: oklch(0.2 0 0);
-  --card-foreground: oklch(0.98 0 0);
-  --primary: oklch(0.92 0 0);
-  --primary-foreground: oklch(0.2 0 0);
-  --secondary: oklch(0.27 0 0);
-  --secondary-foreground: oklch(0.98 0 0);
-  --muted: oklch(0.27 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.27 0 0);
-  --accent-foreground: oklch(0.98 0 0);
-  --destructive: oklch(0.95 0 0);
-  --border: oklch(1 0 0 / 12%);
-  --ring: oklch(0.55 0 0);
-  /* 17.1 down to 3.6 against the page the charts sit on, about 1.45 apart. */
-  --chart-1: oklch(0.95 0 0);
-  --chart-2: oklch(0.84 0 0);
-  --chart-3: oklch(0.73 0 0);
-  --chart-4: oklch(0.62 0 0);
-  --chart-5: oklch(0.52 0 0);
-  /* Inverted against the dark ground: --warn is brighter than the muted text. */
-  --ok: oklch(0.62 0 0);
-  --warn: oklch(0.79 0 0);
-  /* 7.8 and 3.7 against the card, 2.1 apart. The muted grey would sit 1.15 from
-     the green. */
+  --background: #17191b;
+  --foreground: #e4e6e8;
+  --card: #212427;
+  --card-foreground: #e4e6e8;
+  --brand: #1d7cab;
+  --brand-ink: #62bde8;
+  --hover: #f90;
+  --primary: #1d7cab;
+  --primary-foreground: #fff;
+  --secondary: #33383c;
+  --secondary-foreground: #e4e6e8;
+  --muted: #363b40;
+  --muted-foreground: #a3a9ae;
+  --accent: #2a3840;
+  --accent-foreground: #62bde8;
+  --destructive: #ff8a66;
+  --border: #43494e;
+  --ring: #2598ce;
+  --bar-from: #2c3034;
+  --bar-to: #24282b;
+  --nav-from: #3a3f43;
+  --nav-to: #0f1011;
+  --chart-1: #4fb3e2;
+  --chart-2: #f08c45;
+  --chart-3: #5fc48c;
+  --chart-4: #b691e0;
+  --chart-5: #98a1aa;
+  --ok: #f5a04a;
+  --warn: #ffb24d;
   --online: oklch(0.72 0.17 150);
   --offline: oklch(0.55 0 0);
-  /* Lifted to 6.7:1 against the tint, and a dark ground needs more of the red
-     before it reads as red at all. */
   --down: oklch(0.75 0.15 25);
   --down-tint: 10%;
 }
@@ -100,6 +106,14 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --font-sans: Arial, Helvetica, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-hover: var(--hover);
+  --color-bar-from: var(--bar-from);
+  --color-bar-to: var(--bar-to);
+  --color-nav-from: var(--nav-from);
+  --color-nav-to: var(--nav-to);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);

@@ -1,8 +1,11 @@
-# monitor-theme-default
+# 门户蓝（portal-blue）
+
+> 基于 [monitor-theme-default](https://github.com/monitor-probe/monitor-theme-default) 修改，界面仿 2013 年代的中文门户站。
+> 短名为 `portal-blue`，与内置默认主题并存。以下为原项目说明。
 
 [monitor](https://github.com/monitor-probe/monitor) 的内置默认主题，同时作为第三方主题的参考实现。
 
-React + Vite + shadcn/ui，黑白配色。
+React + Vite + shadcn/ui，天蓝配深灰导航，支持深色模式。
 
 ## 开发
 

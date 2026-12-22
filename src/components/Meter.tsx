@@ -4,7 +4,7 @@ type Props = { label: ReactNode; pct: number | null; foot: ReactNode; empty?: Re
 
 /**
  * One metric: name and percentage on top, bar in the middle, raw numbers
- * underneath. Monochrome, since the length of the bar carries the message.
+ * underneath. One blue whatever the level, since the length of the bar carries the message.
  */
 export function Meter({ label, pct, foot, empty = "—" }: Props) {
   // null means the metric has no ceiling to fill, so the bar stays empty rather
@@ -30,7 +30,7 @@ export function Meter({ label, pct, foot, empty = "—" }: Props) {
             out past would otherwise antialias into a sliver; visibility is
             transitioned too, so the hiding waits for the slide to finish. */}
         <div
-          className={`h-full rounded-full bg-foreground transition-[transform,visibility] duration-500 ${filled === 0 ? "invisible" : ""}`}
+          className={`h-full rounded-full bg-brand transition-[transform,visibility] duration-500 ${filled === 0 ? "invisible" : ""}`}
           style={{ transform: `translateX(${filled - 100}%)` }}
         />
       </div>
