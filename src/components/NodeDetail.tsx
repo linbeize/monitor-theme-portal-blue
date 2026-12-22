@@ -105,6 +105,16 @@ function resourceSeries(): Record<"rate" | "conn" | "procs" | "cpu" | "mem" | "d
   }
 }
 
+type History = { metrics: Point[]; ping: PingPoint[]; probes: Probes; loss?: Loss }
+
+/** 同一页签 + 同一时间范围，这么久之内切回来直接用手上那份，不再请求（历史最细也就一分钟一个点）。 */
+const FRESH_MS = 60_000
+
+/** 图表区的加载占位：填满图表原本的位置；晚 150ms 才淡入，数据来得快时不闪一下灰块。 */
+function ChartLoading() {
+  return <div className="late-in h-full w-full"><Skeleton className="h-full w-full" /></div>
+}
+
 const TABS = [
   { key: "resources", label: () => tr("资源", "Resources") },
   { key: "latency", label: () => tr("网络延迟", "Latency") },
@@ -407,13 +417,19 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
   // ★1.16.0：整段一个包都没回的线路（例如没配好的 IPv6 探测）默认不画 —— 点它那一行才显示。
   //   `revealed` 记访客主动点开过的。
   const [revealed, setRevealed] = useState<number[]>([])
-  const [data, setData] = useState<{ metrics: Point[]; ping: PingPoint[]; probes: Probes; loss?: Loss } | null>(null)
+  // 按「页签 + 时间范围」各存一份：来回切换时，看过的那份立刻就能画出来。
+  // 当前这一格没有数据就是在加载 —— 从键推出来，不会有「拿着上一个页签的数据画这一个」的那一帧。
+  const [loaded, setLoaded] = useState<Record<string, { data: History; failed: string } | undefined>>({})
+  const fetchedAt = useRef(new Map<string, number>())
+  const slot = `${tab}:${hours}`
+  const data = loaded[slot]?.data ?? null
   // Retained rather than folded into an empty result: a refused request and an
   // empty window are different answers, and the hub has reason to refuse this one
   // -- it caps how many history windows it builds concurrently, since each holds
   // the connection the agents report through. Rendered as an empty window, a 503
   // would misdirect the reader.
-  const [failed, setFailed] = useState("")
+  const failed = loaded[slot]?.failed ?? ""
+  const loading = data === null
     // Where the chart begins on screen, so its height can occupy the remainder.
   const [chartTop, setChartTop] = useState(0)
   // 延迟图那块容器：量它的文档偏移，换算成一屏剩给图表的高度（见下面 `.h-full min-h-72` 那层）。
@@ -447,19 +463,15 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    if (Date.now() - (fetchedAt.current.get(slot) ?? 0) < FRESH_MS) return
     let active = true
     // ★请求要真的能取消（2026-11-09 补）：原来只靠 `active` 挡住 setState，请求本身还会跑满
     //   30 秒 —— 快速切机器 / 切页签 / 连点「重试」时，旧窗口继续在 hub 那边建，而 hub 的
     //   并发建窗口有上限（满了正是 503），等于自己挤自己。api() 早就支持外部 signal。
     const control = new AbortController()
-    // 历史**只取一次**：换机器 / 量程 / 页签 / 点「重试」才重发；实时读数走 node prop。
+    // 历史不轮询：换机器 / 量程 / 页签 / 点「重试」才取，一分钟内取过的不再取；实时读数走 node prop。
     // hub 对并发建窗口有上限（满了给 503），别拿定时轮询去打它。
-    // The charts must not continue drawing the old range while the new one is in
-    // flight.
-    // oxlint-disable-next-line react/set-state-in-effect
-    setData(null)
-    // oxlint-disable-next-line react/set-state-in-effect
-    setFailed("")
+    // 超过一分钟的旧数据先照画着，新的到了原地换掉。
     // What this screen can resolve, in device pixels, which is the unit the line
     // is drawn in: a 1280-wide retina panel has 2560 of them for a day of minutes.
     // Read here rather than from a ref, since the hub only thins further, an
@@ -472,18 +484,27 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
     const series = tab === "latency" ? "ping" : "metrics"
     // 历史是 hub 最贵的一条（并发建窗口有上限、满了会给 503）：超时放宽到 30 秒，
     // 别套轻请求那条 12 秒（2026-10-20 审出）。
-    api<{ metrics: Point[]; ping: PingPoint[]; probes: Probes; loss?: Loss }>(
+    api<History>(
       `/nodes/${node.id}/metrics?hours=${hours}&points=${points}&series=${series}`,
       { signal: control.signal },
       30_000,
     )
-      .then((next) => { if (active) setData(next) })
+      .then((next) => {
+        if (!active) return
+        fetchedAt.current.set(slot, Date.now())
+        setLoaded((all) => ({ ...all, [slot]: { data: next, failed: "" } }))
+      })
       .catch((e: Error) => {
         // 同 App.tsx：空消息会让错误面板看起来「没有错误」，给一句兜底。
-        if (active) { setFailed(e.message || tr("网络错误", "Network error")); setData({ metrics: [], ping: [], probes: {} }) }
+        if (active) setLoaded((all) => ({ ...all, [slot]: { data: { metrics: [], ping: [], probes: {} }, failed: e.message || tr("网络错误", "Network error") } }))
       })
-    return () => { active = false; control.abort() }
-  }, [node.id, hours, tab, attempt])
+    return () => {
+      active = false
+      control.abort()
+      // 失败不留存：点「重试」或切回来时重新显示加载，而不是上次的错误。
+      setLoaded((all) => (all[slot]?.failed ? { ...all, [slot]: undefined } : all))
+    }
+  }, [node.id, hours, tab, slot, attempt])
 
   const m = node.metrics
   // ★2026-10-18：容量一律**实时读数优先**。顶层 mem_total / disk_total 缺失或滞后时，原来
@@ -774,11 +795,8 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
           **切回本页签的那一帧** —— effect 把 data 清空之前 —— 就会抛 TypeError、整棵树被
           React 卸载，整页空白。2026-10-09 在演示站实测到；metricRows 已经兜过底
           （`data?.metrics ?? []`），长度口径一致。回归哨兵见 tools/verify_detail_charts.mjs 的「三」。 */}
-      {!data ? (
-        <div className="portal-box px-4 py-3">
-          <Skeleton className="h-40 w-full" />
-        </div>
-      ) : failed ? (
+      {/* 加载时外框、标题、高度都照旧摆着，只有图表区是占位 —— 切换时页面不塌不跳。 */}
+      {failed ? (
         <EmptyPanel tone="error">
           {tr("读取历史数据失败：", "Failed to load history: ")}{failed}
           <span className="mt-3 block">
@@ -786,7 +804,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
           </span>
         </EmptyPanel>
       ) : tab === "latency" ? (
-        pingSeries.length === 0 ? (
+        !loading && pingSeries.length === 0 ? (
           <EmptyPanel>{tr("这段时间没有延迟数据", "No latency data in this range")}</EmptyPanel>
         ) : (
           // An explicit pixel height on the column, so the chart can be `flex-1`
@@ -808,6 +826,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
             // 原来的 min-h-72 会把图挤到不足 100px。
             className="h-full min-h-[27rem]">
             <Panel fill title={tr("网络延迟", "Latency")}>
+            {loading ? <ChartLoading /> : (
             <div className="flex h-full min-h-0 flex-col gap-3">
             {/* `min-h-0` is what makes `flex-1` a real number rather than the
                 content's own height: ResponsiveContainer reads its parent, and
@@ -965,6 +984,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
               </div>
             )}
             </div>
+            )}
             </Panel>
           </div>
           {/* 热力图（1.13.0）：2~31 天的范围才有意义——1 天看不出「每天同一时段」，一年 365 行太长。
@@ -972,7 +992,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
           {hours >= 48 && hours <= 31 * 24 && heatSeries.length > 0 && <LatencyHeatmap series={heatSeries} />}
           </>
         )
-      ) : metricRows.length === 0 ? (
+      ) : !loading && metricRows.length === 0 ? (
         <EmptyPanel>{tr("这段时间没有历史数据", "No history in this range")}</EmptyPanel>
       ) : (
         // ★1.18.0：图表样式回到 1.16（标题小字、统计在右、内存 / 硬盘按容量画）；布局三列两行，
@@ -983,48 +1003,56 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
           className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:h-[var(--fit-h)] lg:min-h-[26rem] lg:grid-cols-3 lg:grid-rows-2"
         >
           <Panel fit title={tr("网络速率", "Network speed")} legend={S.rate} extra={stats.rate}>
-            <TimeChart
-              rows={metricRows}
-              series={S.rate}
-              hours={hours}
-              top={tops.rate}
-              unit="/s"
-              yFormat={axisBytes}
-              format={(v) => rate(v)}
-              label={tr("网络速率走势", "Network speed over time")}
-            />
+            {loading ? <ChartLoading /> : (
+              <TimeChart
+                rows={metricRows}
+                series={S.rate}
+                hours={hours}
+                top={tops.rate}
+                unit="/s"
+                yFormat={axisBytes}
+                format={(v) => rate(v)}
+                label={tr("网络速率走势", "Network speed over time")}
+              />
+            )}
           </Panel>
 
           <Panel fit title={tr("TCP / UDP 连接", "TCP / UDP connections")} legend={S.conn} extra={stats.conn}>
-            <TimeChart
-              rows={metricRows}
-              series={S.conn}
-              hours={hours}
-              top={tops.conn}
-              label={tr("TCP / UDP 连接数走势", "TCP / UDP connections over time")}
-            />
+            {loading ? <ChartLoading /> : (
+              <TimeChart
+                rows={metricRows}
+                series={S.conn}
+                hours={hours}
+                top={tops.conn}
+                label={tr("TCP / UDP 连接数走势", "TCP / UDP connections over time")}
+              />
+            )}
           </Panel>
 
           <Panel fit title={m && typeof m.procs === "number" ? `${tr("进程", "Processes")} · ${m.procs}` : tr("进程", "Processes")} extra={stats.procs}>
-            <TimeChart
-              rows={metricRows}
-              series={S.procs}
-              hours={hours}
-              top={tops.procs}
-              label={tr("进程数走势", "Processes over time")}
-            />
+            {loading ? <ChartLoading /> : (
+              <TimeChart
+                rows={metricRows}
+                series={S.procs}
+                hours={hours}
+                top={tops.procs}
+                label={tr("进程数走势", "Processes over time")}
+              />
+            )}
           </Panel>
 
           <Panel fit title="CPU" extra={stats.cpu}>
-            <TimeChart
-              rows={metricRows}
-              series={S.cpu}
-              hours={hours}
-              top={tops.cpu}
-              unit="%"
-              format={(v) => `${v.toFixed(1)}%`}
-              label={tr("CPU 使用率走势", "CPU usage over time")}
-            />
+            {loading ? <ChartLoading /> : (
+              <TimeChart
+                rows={metricRows}
+                series={S.cpu}
+                hours={hours}
+                top={tops.cpu}
+                unit="%"
+                format={(v) => `${v.toFixed(1)}%`}
+                label={tr("CPU 使用率走势", "CPU usage over time")}
+              />
+            )}
           </Panel>
 
           <Panel
@@ -1033,7 +1061,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
             legend={hasSwap ? memSeries : undefined}
             extra={stats.mem}
           >
-            {memTotal > 0 ? (
+            {loading ? <ChartLoading /> : memTotal > 0 ? (
               <TimeChart
                 rows={metricRows}
                 series={memSeries}
@@ -1053,7 +1081,7 @@ export function NodeDetail({ node, historyDays, onBack, onGroup }: {
             title={diskTotal > 0 ? `${tr("硬盘", "Disk")} · ${bytes(diskTotal)}` : tr("硬盘", "Disk")}
             extra={stats.disk}
           >
-            {diskTotal > 0 ? (
+            {loading ? <ChartLoading /> : diskTotal > 0 ? (
               <TimeChart
                 rows={metricRows}
                 series={S.disk}

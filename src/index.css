@@ -244,3 +244,7 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* 加载占位晚一拍才淡入：数据来得快就不闪。 */
+.late-in { animation: late-in 0.2s ease-out 0.15s both; }
+@keyframes late-in { from { opacity: 0; } }

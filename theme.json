@@ -2,7 +2,7 @@
   "name": "门户蓝",
   "short": "portal-blue",
   "description": "2013 年代中文门户站风格，天蓝配深灰导航；总览、筛选排序、延迟对比与可交互图表",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "author": "linbeize",
   "url": "https://github.com/linbeize/monitor-theme-portal-blue",
   "config": [
