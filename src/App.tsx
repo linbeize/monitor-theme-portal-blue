@@ -472,8 +472,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* 放在 header 外面：在里面的话，页头一滚走它就跟着走，吸不住顶。 */}
-      <div className="sticky top-0 z-20 mx-auto w-full max-w-[1080px] px-4">
+      {/* 导航条随页面滚走，不吸顶；要回来有右下角的「返回顶部」。 */}
+      <div className="mx-auto w-full max-w-[1080px] px-4">
         <nav aria-label={tr("分组", "Groups")} className="header-tools flex overflow-x-auto rounded-md bg-linear-to-b from-nav-from to-nav-to p-1 shadow-sm">
           {tabs.map(([g, label, count]) => (
             // 分组名是站长随手写的，加前缀免得与「首页」撞 key。

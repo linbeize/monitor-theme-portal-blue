@@ -205,7 +205,7 @@
 }
 
 /* 顶栏那条图标带（.header-tools）：装不下时横向滑动（这套做法与 1.0.0 起已删的分组标签行同源）。
-   滑动条藏起来 —— 它长在 sticky 顶栏里、又只在窄窗口才出现，露出来就是一条横杠；
+   滑动条藏起来 —— 它只在窄窗口才出现，露出来就是一条横杠；
    「还能滑」的提示由露一半的那枚图标给。 */
 .header-tools { scrollbar-width: none; }
 .header-tools::-webkit-scrollbar { display: none; }
