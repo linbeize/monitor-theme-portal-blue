@@ -4,7 +4,7 @@
   "description": "2013 年代中文门户站风格，天蓝配深灰导航；基于 monitor-theme-default 修改",
   "version": "1.0.0",
   "author": "stqfdyr",
-  "url": "",
+  "url": "https://github.com/linbeize/monitor-theme-portal-blue",
   "config": [
     {
       "key": "show_summary",
