@@ -37,7 +37,7 @@ jobs:
       # release is the reference form for a third-party theme. preview.png is the
       # panel's thumbnail, packaged beside theme.json rather than inside dist/
       # because it is metadata rather than content the theme serves.
-      - run: tar czf theme.tar.gz dist theme.json preview.png
+      - run: tar czf theme.tar.gz dist theme.json preview.png LICENSE
       - run: sha256sum theme.tar.gz | cut -d' ' -f1 | tee theme.tar.gz.sha256
 
       # A manual dispatch builds and packages without publishing, so the path can

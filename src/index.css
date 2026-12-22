@@ -11,22 +11,23 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* A 2013 Chinese portal: light grey page, white boxes in dashed rules, sky-blue
-   title text, a near-black navigation bar, and orange wherever the pointer is. */
+/* 2013 年代的中文门户站：浅灰页面、虚线白盒子、天蓝标题、近黑导航条，鼠标所到之处转橙。 */
 :root {
+  color-scheme: light;
   --radius: 0.3125rem;
   --background: #f2f2f2;
   --foreground: #323232;
   --card: #fff;
   --card-foreground: #323232;
-  /* The sky blue fills bars and blocks. As text on white it measures 3.2:1, so
-     anything read in blue takes the deeper --brand-ink, 5.3:1. */
+  --popover: #fff;
+  --popover-foreground: #323232;
+  /* 天蓝只用来铺色块；白底上当文字只有 3.2:1，蓝字一律用深一档的 --brand-ink（5.3:1）。 */
   --brand: #2598ce;
   --brand-ink: #17719c;
   --hover: #f90;
   --primary: #17719c;
   --primary-foreground: #fff;
-  --secondary: #e8e8e8;
+  --secondary: #e8eef1;
   --secondary-foreground: #323232;
   --muted: #e9ecee;
   --muted-foreground: #6b6b6b;
@@ -34,41 +35,46 @@
   --accent-foreground: #17719c;
   --destructive: #c30;
   --border: #d4d4d4;
+  --input: #d4d4d4;
   --ring: #2598ce;
-  /* The title bar's gradient, and the navigation bar's. */
   --bar-from: #fff;
   --bar-to: #f0f3f5;
   --nav-from: #454545;
   --nav-to: #222;
-  /* Up to five probe lines share the latency chart, told apart by hue and by
-     dash pattern. Each clears 3:1 against the box. */
-  --chart-1: #1f82b5;
-  --chart-2: #cc5f12;
-  --chart-3: #2e8b57;
-  --chart-4: #8a5cb8;
-  --chart-5: #737b85;
-  /* --ok draws the download line against the upload's blue; --warn marks an
-     expiry within a week. */
-  --ok: #d06f00;
-  --warn: #b85000;
-  --online: oklch(0.6 0.16 150);
-  --offline: oklch(0.52 0 0);
-  /* The offline card. --down-tint is how much of the red tints the card. */
-  --down: oklch(0.45 0.15 25);
-  --down-tint: 6%;
+  --chart-1: oklch(0.58 0.17 250);
+  --chart-2: oklch(0.66 0.16 45);
+  --chart-3: oklch(0.6 0.13 190);
+  --chart-4: oklch(0.55 0.18 295);
+  --chart-5: oklch(0.58 0.19 20);
+  --chart-6: oklch(0.58 0.15 150);
+  --chart-7: oklch(0.6 0.12 220);
+  --chart-8: oklch(0.66 0.14 70);
+  --chart-9: oklch(0.58 0.18 335);
+  --ok: oklch(0.723 0.192 150);
+  --ok-ink: oklch(0.54 0.14 163);
+  --warn: oklch(0.75 0.16 75);
+  --warn-ink: oklch(0.62 0.16 60);
+  --down: oklch(0.54 0.19 25);
+  --loss-0: oklch(0.58 0.16 145);
+  --loss-1: oklch(0.60 0.15 225);
+  --loss-2: oklch(0.54 0.19 260);
+  --loss-3: oklch(0.50 0.21 290);
+  --loss-4: oklch(0.53 0.21 320);
+  --loss-5: oklch(0.56 0.21 355);
+  --loss-6: oklch(0.54 0.21 25);
+  --card-hover: #f5f9fb;
 }
 
-/* `color-scheme` draws the browser's own controls -- the checkbox,
-   scrollbars -- in the dark palette as well. */
 .dark {
   color-scheme: dark;
   --background: #17191b;
   --foreground: #e4e6e8;
   --card: #212427;
   --card-foreground: #e4e6e8;
+  --popover: #212427;
+  --popover-foreground: #e4e6e8;
   --brand: #1d7cab;
   --brand-ink: #62bde8;
-  --hover: #f90;
   --primary: #1d7cab;
   --primary-foreground: #fff;
   --secondary: #33383c;
@@ -79,34 +85,46 @@
   --accent-foreground: #62bde8;
   --destructive: #ff8a66;
   --border: #43494e;
-  --ring: #2598ce;
+  --input: #43494e;
   --bar-from: #2c3034;
   --bar-to: #24282b;
   --nav-from: #3a3f43;
   --nav-to: #0f1011;
-  --chart-1: #4fb3e2;
-  --chart-2: #f08c45;
-  --chart-3: #5fc48c;
-  --chart-4: #b691e0;
-  --chart-5: #98a1aa;
-  --ok: #f5a04a;
-  --warn: #ffb24d;
-  --online: oklch(0.72 0.17 150);
-  --offline: oklch(0.55 0 0);
-  --down: oklch(0.75 0.15 25);
-  --down-tint: 10%;
+  --chart-1: oklch(0.72 0.15 250);
+  --chart-2: oklch(0.78 0.14 55);
+  --chart-3: oklch(0.74 0.12 190);
+  --chart-4: oklch(0.7 0.16 295);
+  --chart-5: oklch(0.7 0.17 20);
+  --chart-6: oklch(0.74 0.14 150);
+  --chart-7: oklch(0.74 0.11 220);
+  --chart-8: oklch(0.8 0.13 75);
+  --chart-9: oklch(0.72 0.16 335);
+  --ok: oklch(0.72 0.17 150);
+  --ok-ink: oklch(0.78 0.13 160);
+  --warn: oklch(0.76 0.15 75);
+  --warn-ink: oklch(0.78 0.14 70);
+  --down: oklch(0.7 0.17 25);
+  --loss-0: oklch(0.74 0.16 145);
+  --loss-1: oklch(0.76 0.14 220);
+  --loss-2: oklch(0.73 0.16 255);
+  --loss-3: oklch(0.73 0.17 290);
+  --loss-4: oklch(0.75 0.18 320);
+  --loss-5: oklch(0.74 0.18 355);
+  --loss-6: oklch(0.70 0.18 25);
+  --card-hover: #292d31;
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
+  --font-sans: Arial, Helvetica, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 只留实际用到的那两档（md / lg）：sm 与 xl 全仓没有引用，Tailwind 也不会为它们生成类。 */
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-  --font-sans: Arial, Helvetica, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
   --color-hover: var(--hover);
@@ -124,27 +142,105 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-chart-9: var(--chart-9);
   --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
   --color-warn: var(--warn);
-  --color-online: var(--online);
-  --color-offline: var(--offline);
+  --color-warn-ink: var(--warn-ink);
   --color-down: var(--down);
-  --color-down-frost: color-mix(in oklab, var(--down) var(--down-tint), var(--card));
+  --color-card-hover: var(--card-hover);
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  /* Reserve the scrollbar's width on every page: without it, leaving a route
-     whose content exceeds the fold widens the page. */
-  html { scrollbar-gutter: stable; }
+  /* 每页都留着滚动条：换页时宽度不跳，通栏的蓝色顶栏也不会在右边缺一截。 */
+  html { overflow-y: scroll; }
   body { @apply bg-background text-foreground; }
 }
 
 /* Tabular figures keep live numbers from shifting as they update. */
 .tnum { font-variant-numeric: tabular-nums; }
+
+/* 放在 components 层里，好让工具类（离线卡片的红边红底等）压得过它。
+   门户的盒子：直角、虚线边、悬停转橙；.portal-bar 是盒子顶上那条标题栏。 */
+@layer components {
+.portal-box { border: 1px dashed var(--border); background: var(--card); color: var(--card-foreground); transition: border-color 150ms; }
+.portal-box:hover { border-color: var(--hover); }
+.portal-bar {
+  display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0.3125rem 0.75rem;
+  border-bottom: 1px solid var(--border); background: linear-gradient(var(--bar-from), var(--bar-to));
+  color: var(--brand-ink); font-size: 0.8125rem; font-weight: 700;
+}
+}
+
+/* 卡片网格：**电脑上卡片尺寸恒定、变的是列数；手机上照旧铺满**（2026-10-25 站长口径）。
+   卡片按 336 宽设计（1440 上三列），窗口变窄时不该把卡片拉胖，而是少摆一列；
+   装不下 336 时（比手机 368 还窄的屏幕）才让步 —— 用 `min(336px, 100%)` 兜住，免得溢出。
+   ★手机档（<480）单独回到「铺满可用宽度」：手机上再在两侧各留二十几像素，三格读数会被压窄、
+   白占地方，与 1.8.2 及以前的手感也不一致 —— 站长要的就是「电脑固定、手机照旧」。
+   列数由 auto-fit 依容器**可用宽度**算，与视口断点无关。
+   ★为什么不再用「md 两列 / xl 三列」：那样列数看视口、而容器封顶 1080（可用 1032），
+     两边对不上 —— 1100–1279 视口上容器已满宽却仍只摊两列，两张卡各被拉到 510 宽
+     （三格读数从 61 涨到 101，读数与右端速率之间空成一片），700 左右更是单张 637 宽。
+     量法见 tools/probe_grid_band.mjs。 */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  justify-content: center;
+  align-items: start;
+  gap: 0.75rem;
+}
+@media (max-width: 479px) {
+  .card-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 顶栏那条图标带（.header-tools）：装不下时横向滑动（这套做法与 1.0.0 起已删的分组标签行同源）。
+   滑动条藏起来 —— 它长在 sticky 顶栏里、又只在窄窗口才出现，露出来就是一条横杠；
+   「还能滑」的提示由露一半的那枚图标给。 */
+.header-tools { scrollbar-width: none; }
+.header-tools::-webkit-scrollbar { display: none; }
+
+
+/* 触屏命中区：**外观一点不动，只把可点范围往外撑**。
+   手指比鼠标粗 —— Apple 的通行线是 44×44，WCAG 2.2 的硬线（2.5.8）是 24×24。
+   撑出来的那圈是 ::before，透明、不参与布局，所以排版、间距、视觉都不受影响；
+   命中测试时它算作所属元素（`document.elementFromPoint` 返回的是宿主元素）。
+   类名跟着控件自己的高度走（size-9 = 36px 等），一眼看得出撑完是多少：
+     tap-9   36×36 → 44×44（顶栏那几枚图标）
+     tap-8   32 高  → 44    （站名）
+     tap-y-6 24 高  → 44 高，横向不动 —— 密排的分段按钮之间别互相盖住。 */
+/* `.tap` 与 Tailwind 的 `.absolute` 都是单类选择器（0,1,0），而 `.tap` 写在 Tailwind 层之后，
+   靠顺序裁决必输 —— 延迟图右上角那枚「重置」因此掉回文档流、落在图下方左缘（2026-10-15
+   护栏里量到它的 y 比图表容器顶低 700+px）。双类选择器（0,2,0）与顺序无关，一次钉死。 */
+/* ↑ `.tap` 的 position: relative 是下面 `.tap::before`（那圈撑到 44px 的隐形命中区）的
+   定位基准 —— 补 `.tap.absolute` 时若把它整行替换掉，12 条命中区断言会当场掉到 1×1
+   （2026-10-15 踩过）。两条规则各司其职，都别动。 */
+.tap { position: relative; }
+.tap.absolute { position: absolute; }
+.tap::before { content: ""; position: absolute; border-radius: inherit; }
+.tap-9::before { inset: -4px; }
+.tap-8::before { inset: -6px; }
+.tap-y-6::before { inset: -10px 0; }
+
+/* 系统设了「减少动态效果」时，骨架屏的 pulse 与流量条的宽度过渡都停下来。
+   纯 CSS，跟随系统设置；前庭敏感用户不被动效打扰（2026-10-20 审出）。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

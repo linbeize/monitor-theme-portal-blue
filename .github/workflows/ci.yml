@@ -39,4 +39,5 @@ jobs:
           done
       - run: npm run lint
       - run: npm test
+      - run: npm run check
       - run: npm run build

@@ -1,36 +1,37 @@
 {
-  "name": "monitor-theme-default",
+  "name": "monitor-theme-portal-blue",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node src/lib/format.test.ts && node src/lib/api.test.ts",
+    "test": "node src/lib/format.test.ts && node src/lib/api.test.ts && node src/lib/notes.test.ts && node src/lib/ranges.test.ts && node src/lib/pingstats.test.ts && node src/lib/overview.test.ts && node src/lib/compare.test.ts && node src/lib/heatmap.test.ts && node src/lib/i18n.test.ts && node src/lib/cost.test.ts && node src/lib/robust.test.ts",
+    "check": "node scripts/check-config.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "country-flag-icons": "^1.6.20",
     "lucide-react": "^1.34.0",
     "radix-ui": "^1.6.7",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "recharts": "^3.10.1",
-    "simple-icons": "^16.32.0",
-    "tailwind-merge": "^3.6.0",
-    "tailwindcss": "^4.3.3"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
     "oxlint": "^1.79.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.3.5"
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.2"
   }
 }

@@ -10,10 +10,9 @@ export default defineConfig({
   resolve: { alias: { "@": import.meta.dirname + "/src" } },
   build: {
     chunkSizeWarningLimit: 900,
-    // Flags stay files. Vite would inline every one under 4 KiB -- all of them --
-    // as a data URL, and because the page imports the whole set, all of them
-    // would ship in the entry chunk whichever flags a hub's nodes need.
-    assetsInlineLimit: (file) => (file.includes("/country-flag-icons/") ? false : undefined),
+    // 没有 assetsInlineLimit 例外了：国旗从 public/flags/ 原样伺服，不经过打包器。
+    // 上游把国旗当模块导入，所以要点名别让 Vite 把每面旗塞成 data URL —— 那样整个
+    // 旗表会随入口包一起下发；现在只有页面上真正出现的那几面会被下载。
   },
   // A theme reads public data only, so any hub with its status page open can
   // serve as the source: MONITOR_HUB=https://hub.example.com npm run dev.

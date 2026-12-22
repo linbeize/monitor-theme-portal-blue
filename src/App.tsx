@@ -1,45 +1,148 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { Activity, ArrowUp, Search } from "lucide-react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { ArrowUp, Search } from "lucide-react"
 
 import { NodeCard } from "@/components/NodeCard"
-import { Summary } from "@/components/Summary"
+import { Overview } from "@/components/Overview"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { api, groupsOf, useNodes, type Node } from "@/lib/api"
+import { useLocalFarm } from "@/lib/farm-entry"
+import { applyFilter, DEFAULT_FILTER, matches, readFilter, sortNodes, writeFilter, type ListFilter, type SortKey } from "@/lib/overview"
+import { setLang, t as tr, useLang } from "@/lib/i18n"
 import { loadConfig } from "@/lib/config"
 
-// `history_days` is absent from hubs predating the hourly tier, which kept a
-// week for anonymous callers.
-type Me = { authed: boolean; github: boolean; site_name: string; public_page: boolean; history_days?: number }
+type Me = {
+  authed: boolean
+  github: boolean
+  site_name: string
+  public_page: boolean
+  /** hub 的历史保留天数（1~365，1.3.2 起默认 30）。老 hub 不给：时间范围按 7 天算（@/lib/ranges）。 */
+  history_days?: number
+}
 
-// Split out because recharts is most of this bundle and the list page draws no
-// chart. The landing page is 288 kB rather than 678 kB (95 kB gzipped against
-// 207 kB), with the rest fetched once the list has painted, or at once on a
-// node's own page.
+// The tab title cache key, shared with the inline script in index.html. Kept as the
+// theme's own key so two themes on one origin cannot fight over it.
+const TITLE_CACHE_KEY = "portal-blue:site_name"
+
+// 页脚署名（右下角那行）里指向的源码仓库 —— 与 theme.json 的 `url` 是同一个地址
+// （面板卡片上的「源码」也指这里），两处一起改。
+const REPO_URL = "https://github.com/linbeize/monitor-theme-portal-blue"
+
+// Split out because the list page draws no chart: the detail view (with its own
+// hand-drawn charts) travels as its own chunk — 17.8 kB raw / 6.9 kB gzipped as
+// of 1.26.x (the recharts era's 391 kB is long gone; the split survives because
+// visitors who never open a node still shouldn't pay for it). 取它的时机见 App 里的
+// warmDetail：列表画完之后空闲时取、指针落到卡片上时立刻取、开页就在详情页时立刻取。
 const loadDetail = () => import("@/components/NodeDetail").then((m) => ({ default: m.NodeDetail }))
 const NodeDetail = lazy(loadDetail)
+// 延迟对比页（1.13.0）也按需取：它要用到详情页那块的丢包配色，跟着一起拆出去，不进首屏包。
+const ComparePage = lazy(() => import("@/components/ComparePage").then((m) => ({ default: m.ComparePage })))
+
+/**
+ * 详情页的骨架：按详情页真实的那几块摆（标题行 + 规格格 + 页签行 + 五张图），
+ * 不是一枚 `h-96`。它露面的场景只有一个 —— 点开时图表 chunk 还没到（见下面 warmDetail），
+ * 所以它的高度必须跟加载完的内容一样，否则那一下会「先塌再撑」。
+ *
+ * 尺寸不另立一套，全跟着详情页自己那几块的类走：`dt` text-xs(16) + `dd` text-sm(20)、
+ * 页签 py-1 + text-xs = 24、图块 = 小标题 mb-2 + `h-40`、五张图之间 space-y-5、
+ * 规格格那层用同一套 grid 断点。于是手机上（一列）与桌面上（三列）都自动对上。
+ *
+ * ★两处「差一块就差几十 px」的地方（都踩过，护栏 verify_detail_preload 会照出来）：
+ *   ① **五张图是页签块的兄弟、不是孩子** —— 嵌进去的话，页签与图之间那 16px 变成 8px，
+ *      整页少 8px；（2026-10-06 修）
+ *   ② **规格格数与真实页同源**（2026-10-15 修 TCP / UDP 连接那格；2026-10-20 再改一轮）——
+ *      真实页现在：**有 metrics 时 9 格**（系统、架构、负载、CPU、内存 / 交换分区、硬盘、
+ *      TCP / UDP 连接、今日流量、在线时间），**metrics 缺时 7 格**（负载与连接数隐身）。
+ *      骨架必须摆同样的格数：桌面三列时 7 格与 9 格都是三行、看不出差；手机一列就差两行（96px），
+ *      verify_detail_preload 的手机档会照出来。
+ *      判法与真实页同源（那边 `const m = node.metrics`）：`metrics` 在才画那两格（离线机器它们隐身、
+ *      真实页也是 7 格），所以由调用方按 `node.metrics` 传入。
+ *
+ * （2026-10-16：详情页删了备注块——备注只显示在卡片上——骨架里那一块也一并撤掉。）
+ */
+function DetailSkeleton({ hasConnections = false }: { hasConnections?: boolean }) {
+  return (
+    <div className="space-y-3" aria-busy="true">
+      <div className="portal-box">
+        <div className="portal-bar"><Skeleton className="h-5 w-56" /></div>
+        <div className="px-4 py-3">
+          {hasConnections && (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3.5 sm:grid-cols-3 lg:grid-cols-6">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="min-w-0 space-y-1.5">
+                  <Skeleton className="h-4 w-12" />
+                  <Skeleton className="h-6 w-20" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
+              ))}
+            </div>
+          )}
+          <div className={`grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6 ${hasConnections ? "mt-3 border-t border-border/70 pt-3" : ""}`}>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="min-w-0 space-y-1.5">
+                <Skeleton className="h-4 w-12" />
+                <Skeleton className="h-5 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          <Skeleton className="h-6 w-12 rounded-full" />
+          <Skeleton className="h-6 w-16 rounded-full" />
+        </div>
+        <div className="flex gap-1">
+          <Skeleton className="h-6 w-14 rounded-full" />
+          <Skeleton className="h-6 w-14 rounded-full" />
+          <Skeleton className="h-6 w-14 rounded-full" />
+          <Skeleton className="h-6 w-14 rounded-full" />
+        </div>
+      </div>
+      {/* 六张资源图（三列两排）：与真实页同源。 */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="portal-box">
+            <div className="portal-bar"><Skeleton className="h-4 w-20" /></div>
+            <div className="px-3 pt-3 pb-2"><Skeleton className="h-39 w-full" /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 // `/node/{id}` is a real page: it survives a reload, can be linked to, and back
 // leaves the detail view rather than the site. The hub serves index.html for any
 // unknown path, so no server-side route is required.
+//
+// ★（2026-10-16）搜索整个删掉后，地址栏只剩两个地址：列表是 `/`、详情是 `/node/{id}`。
+//   没有别的状态要复原，「后退 / 前进」就只是把 id 从路径里读回来。
+/** 列表 = null；详情 = 节点 id；`/compare` = 延迟对比页（1.13.0）。 */
+type Route = number | "compare" | null
+
 function useNodeRoute() {
-  const read = () => {
+  const read = (): Route => {
+    if (location.pathname === "/compare") return "compare"
     const match = location.pathname.match(/^\/node\/(\d+)/)
     return match ? Number(match[1]) : null
   }
-  const [id, setId] = useState(read)
+  const [id, setId] = useState<Route>(read)
   useEffect(() => {
     const sync = () => setId(read())
     addEventListener("popstate", sync)
     return () => removeEventListener("popstate", sync)
   }, [])
-  // Stable, so the cards it is handed to can skip a frame that leaves them as they are.
-  const go = useCallback((next: number | null) => {
-    const path = next === null ? "/" : `/node/${next}`
-    // The site name leads to the list from the list as well, and each repeat
-    // would otherwise cost one more press of back.
-    if (location.pathname !== path) history.pushState({}, "", path)
+  const go = useCallback((next: Route) => {
+    const target = next === null ? "/" : next === "compare" ? "/compare" : `/node/${next}`
+    // ★同址不 push（2026-10-15 审出来）：站名按钮在列表页点一下也会 push 一条与当前逐字相同的
+    //   记录，之后「后退」第一次看着像没反应（URL 没变、页面没动）。相同就只回到顶部。
+    // ★（2026-10-16 审出）判据只看 pathname、不看查询串：搜索删掉后列表地址可能残留 `?q=…`
+    //   （老书签 / 历史条目），带着查询串比会把「同一个列表」当换址、再 push 一条死记录。
+    //   详情页 `?tab=` 由页签自己写，也不该参与这里的判断。
+    if (target !== location.pathname) history.pushState({}, "", target)
     setId(next)
     scrollTo(0, 0)
   }, [])
@@ -47,6 +150,14 @@ function useNodeRoute() {
 }
 
 const DARK_MEDIA = matchMedia("(prefers-color-scheme: dark)")
+
+// ★媒体查询的订阅函数放在**模块作用域**（2026-10-15 审出来）：写成组件里的内联箭头时身份每次渲染
+// 都变，useSyncExternalStore 于是在每次提交都退订再订阅（实测每次数据更新多一对 add/remove）。
+const subscribeSystemDark = (notify: () => void) => {
+  DARK_MEDIA.addEventListener("change", notify)
+  return () => DARK_MEDIA.removeEventListener("change", notify)
+}
+const readSystemDark = () => DARK_MEDIA.matches
 
 /**
  * The visitor's own choice, or the system's while there is none. Only the toggle
@@ -61,7 +172,9 @@ const DARK_MEDIA = matchMedia("(prefers-color-scheme: dark)")
  * listener is otherwise never heard, and the next one is a day away.
  */
 function useTheme() {
-  // Storage can be switched off for the site, and then even reading it throws.
+  // ★ 必须接住异常：浏览器禁用站点数据时，连 `localStorage` 的**读取**都会抛 SecurityError ——
+  //   在 `useState` 初始化器里抛 = 首次渲染炸掉、整页空白（hub 1.4.1 release note 点名的那条，
+  //   官方两个主题在随附新版里修的就是它）。读不到就当「没存过」，照常跟系统。
   const [saved, setSaved] = useState(() => {
     try {
       return localStorage.getItem("theme")
@@ -69,80 +182,134 @@ function useTheme() {
       return null
     }
   })
-  const system = useSyncExternalStore(
-    (notify) => {
-      DARK_MEDIA.addEventListener("change", notify)
-      return () => DARK_MEDIA.removeEventListener("change", notify)
-    },
-    () => DARK_MEDIA.matches,
-  )
+  const system = useSyncExternalStore(subscribeSystemDark, readSystemDark)
+  // 默认跟访客的系统走；访客点过那枚图标（localStorage 里有 `theme`）就以他的为准。
+  // （1.6.0 起没有任何站点设置项，这里已经没有「站长那一档」可读。）
   const dark = saved ? saved === "dark" : system
 
-  // Switched with every transition held. Cards, buttons and badges fade their
-  // colours over 150 ms while everything else changes at once, so a meter bar
-  // already in the dark palette would vanish into a card still white.
   useEffect(() => {
-    const hold = document.createElement("style")
-    hold.textContent = "*,*::before,*::after{transition:none!important}"
-    document.head.append(hold)
     document.documentElement.classList.toggle("dark", dark)
-    // Resolves the new colours while transitions are off, so removing the
-    // hold starts none.
-    void document.body.offsetWidth
-    hold.remove()
+    // 原生滚动条 / 控件跟着页面明暗。**首帧**那份在 index.html 的内联脚本里（它必须赶在
+    // 入口包之前跑，见 check-config）；这里是运行时的同一件事 —— 访客点过顶栏那枚图标之后，
+    // 两边必须仍然是同一个口径。
+    document.documentElement.style.colorScheme = dark ? "dark" : "light"
+    /**
+     * 手机浏览器那一圈（地址栏 / 状态栏）的配色（`theme-color`）跟着**页面实际用的**明暗走。
+     *
+     * index.html 里那两份是静态值、按**系统**明暗挑的；访客用顶栏那枚图标覆盖过之后，
+     * 页面明暗可能与系统相反，两边就会打架 —— 所以这里先把那两份摘掉，再挂一份没有 media 的。
+     * 颜色取 `--background` 的**实际值**（oklch 交给 canvas 读回 sRGB），不手抄 hex，免得跟 token 漂移。
+     */
+    const head = document.head
+    for (const old of head.querySelectorAll('meta[name="theme-color"]')) old.remove()
+    const meta = document.createElement("meta")
+    meta.name = "theme-color"
+    let color = dark ? "#17191b" : "#f2f2f2"
+    const probe = document.createElement("canvas")
+    probe.width = probe.height = 1
+    const ctx = probe.getContext("2d")
+    if (ctx) {
+      // 先铺兜底色：老浏览器不认 oklch 时这次赋值会被忽略，留下的就是它。
+      ctx.fillStyle = color
+      ctx.fillStyle = getComputedStyle(document.body).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      color = `rgb(${r}, ${g}, ${b})`
+    }
+    meta.content = color
+    head.append(meta)
   }, [dark])
 
   return [
     dark,
     () => {
       const next = dark ? "light" : "dark"
+      // 点成与系统当前一致时**删掉记录**（= 重新跟着系统走，与访客偏好同一套口径）。
+      const record = (next === "dark") === system ? null : next
       try {
-        localStorage.setItem("theme", next)
+        if (record === null) localStorage.removeItem("theme")
+        else localStorage.setItem("theme", record)
       } catch {
-        // The choice then lasts until the page is closed.
+        // 存储被禁用（隐私模式）：这次会话照样切，只是记不住。
       }
-      setSaved(next)
+      setSaved(record)
     },
   ] as const
 }
 
 export default function App() {
+  // 明暗：默认跟访客的系统走，访客点过顶栏那枚图标就以他记下的为准。
   const [dark, toggleTheme] = useTheme()
+  // 站长在后台改过的主题设置；取不到就是默认值，从不报错。
+  const [config, setConfig] = useState<Record<string, unknown> | null>(null)
+  useEffect(() => { void loadConfig().then(setConfig) }, [])
+  // 语言（1.14.0）：订阅在这里，语言一变整棵树重渲染、各处 tr() 现取（见 @/lib/i18n）。
+  const lang = useLang()
+  // 顶栏那枚入口图标（1.25.0 起没有设置项）：挂载即探一次本站约定的 `/chicken/`，
+  // 装了那座小鸡农场才出现、没装不占位（判据是内容而不是状态码，见 useLocalFarm）。
+  const farmUrl = useLocalFarm()
   const [me, setMe] = useState<Me | null>(null)
   const [meError, setMeError] = useState("")
-  const [config, setConfig] = useState<Record<string, unknown> | null>(null)
   const { nodes, error, closed } = useNodes()
-  const [open, go] = useNodeRoute()
-  // The list's group tab, held here so it survives a visit to a node's page.
-  const [group, setGroup] = useState<string | null>(null)
-
-  const [query, setQuery] = useState("")
+  const [route, go] = useNodeRoute()
+  /** 打开着的那台（详情页）；对比页与列表页都是 null。 */
+  const open = typeof route === "number" ? route : null
+  const comparing = route === "compare"
 
   const loadMe = useCallback(() => {
+    // `|| "..."`: 空消息读起来像「没有错误」—— api() 现在会给 HTTP 状态兜一句中文，
+    // 但网络层/旧路径仍可能给空串；这一层别让重试按钮因此消失。
     return api<Me>("/me")
       .then((next) => { setMe(next); setMeError("") })
-      .catch((e: Error) => setMeError(e.message))
+      .catch((e: Error) => setMeError(e.message || tr("网络错误", "Network error")))
   }, [])
 
   useEffect(() => {
     loadMe()
-    // Requested alongside /me, not after it. It never rejects: any failure
-    // yields the defaults.
-    void loadConfig().then(setConfig)
   }, [loadMe])
 
-  // Warmed rather than left to Suspense, which requests the chunk only once a
-  // render reaches the detail view: without it the first node opened shows a
-  // skeleton, 2.6s click-to-chart on 4G against 1.4s unsplit, 1.7s warm. On the
-  // list, not before it is on screen: from a server that sends the chunk at
-  // once, as one serving precompressed files does, all of it would arrive ahead
-  // of /api/nodes on a slow link, 0.4s later to the list on 4G. A node's own
-  // page needs the chunk to show anything, so it is fetched there at once.
-  const listShown = !!me && !!nodes && !!config
-  const onNode = open !== null
+  /**
+   * 详情页那块 chunk（自绘图表，17.8KB / gzip 6.9KB——recharts 那 391KB 已换掉，
+   * 见上面 loadDetail）什么时候取：三条路，谁先到听谁的。
+   *
+   *   ① 开页就在详情页（书签、刷新、别人分享的链接）：立刻取 —— 它就是要画的那一块。
+   *   ② 列表画出来之后：交给浏览器挑空闲时机取。放在这里而不是挂载时取，是不和首屏的
+   *      入口包与第一批数据抢同一条链路；列表已经在眼前了，它才没有别的事可挤。
+   *   ③ 指针或键盘落到某张卡片上（悬停、聚焦、触摸）：立刻取。真要打开一台机器的人，
+   *      鼠标按下去之前通常已经摸过那张卡片了，所以点开时它多半已经在本地。
+   *
+   * 代价写在明面上：列表出来不到一秒就点开的那一下，看到的会是骨架屏而不是空白 ——
+   * 换来的是**每个访客（包括从不点开任何一台机器的人）不再为一块用不上的代码付首屏带宽**。
+   */
+  const warmed = useRef(false)
+  const warmDetail = useCallback(() => {
+    if (warmed.current) return
+    warmed.current = true
+    void loadDetail()
+  }, [])
+  const listReady = nodes !== null
   useEffect(() => {
-    if (listShown || onNode) void loadDetail()
-  }, [listShown, onNode])
+    if (warmed.current) return
+    if (open !== null) { warmDetail(); return }
+    if (!listReady) return
+    // 列表那一帧真的画出去之后才轮到这块 chunk：先连等两帧（第一帧的 rAF 回调还跑在
+    // 「列表即将上屏」之前，第二帧才是它已经在屏幕上了），再交给浏览器的空闲回调。
+    // 标签页不在前台时 rAF 会停住，切回来才补上——那时也正没人在点开任何一台机器。
+    let idle = 0
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        // Safari 到 18 才补上 requestIdleCallback：没有它就直接取，效果一样。
+        if (typeof requestIdleCallback === "function") idle = requestIdleCallback(warmDetail, { timeout: 2000 })
+        else warmDetail()
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+      if (idle) cancelIdleCallback(idle)
+    }
+  }, [open, listReady, warmDetail])
 
   // The status page was closed while this tab was open. `me` holds whatever it
   // reported at load, so it is re-queried; the effect below then directs an
@@ -153,172 +320,255 @@ export default function App() {
   }, [closed, loadMe])
 
   useEffect(() => {
-    if (me && !me.public_page && !me.authed) location.href = "/admin/"
+    // ★`=== false` 而不是 `!me.public_page`（2026-11-09 修）：hub 少发这个键（老版本、形状
+    //   漂移、中间层改包）时，`!undefined` 也为真 —— 于是**每个匿名访客**都会被弹去 /admin/。
+    //   本主题对其它可选字段（history_days / last_seen_ago / month_used…）一律降级，这里
+    //   同样按「没说不公开＝公开」处理；只有 hub 明确答 false 才跳转。
+    if (me && me.public_page === false && !me.authed) location.href = "/admin/"
   }, [me])
 
-  const sorted = [...(nodes ?? [])].sort((a, b) => a.sort - b.sort || a.id - b.id)
+  // 沉底：**没有实时数据的机器**一律排到列表最末尾（站长 2026-10-14 的口径「离线服务器的
+  // 卡片排到所有卡片的最末尾」；2026-10-15 按预览站实测扩了判据——那里「连上但从未上报」
+  // 的卡片也没沉底）。判据 = `online && metrics`：hub 对一个连上但还没上报的 agent 答的是
+  // `online: true` + `metrics: null`（agent_ws.rs 里「在线」与「有当前数据」是同一个事实；
+  // 重连后一个上报间隔内也是这个长相）——卡面读数全是「—」，跟离线机一样不该占在线段的
+  // 位置。「离线」（`online` 为假：曾接入掉线 / 从未接入）走同一条。
+  // 仍按站长排序（`sort`，并列再按 `id`），所以这只是在排序键前面加了一层「有数据 0 /
+  // 没有 1」——同一台机器在两次帧之间的位置是确定的，不会自己抖动。
+  // ★排序记忆化（2026-10-15 审出来）：原来每 2 秒一帧数据都要重排一遍。键就是它的输入。
+  const sorted = useMemo(() => [...(nodes ?? [])].sort((a, b) => {
+    const hasData = (n: typeof a) => Number(!!(n.online && n.metrics))
+    return hasData(b) - hasData(a) || a.sort - b.sort || a.id - b.id
+  }), [nodes])
   const selected = sorted.find((n) => n.id === open)
 
+  // 首页的搜索 / 筛选 / 排序（1.12.0，见 @/lib/overview）。状态挂在 App 上：点进详情再回来，
+  // 筛选还在；同时镜像进列表页的查询串（replace，不塞历史条目），刷新与分享链接都带着它。
+  const [filter, setFilter] = useState<ListFilter>(() => readFilter(location.search))
+  // 动态排序只按「选定排序那一刻」的快照固定顺序，后续 2 秒实时帧只刷新卡片数字、不让卡片来回跳位；
+  // 切换排序或再点当前排序项时重建快照（回到默认排序则清掉快照）。
+  const [sortOrder, setSortOrder] = useState<{ sort: SortKey; rank: Map<number, number> } | null>(null)
+  let activeRank = sortOrder?.sort === filter.sort ? sortOrder.rank : null
+  if (filter.sort !== "default" && sorted.length > 0 && !activeRank) {
+    const ranked = sortNodes(sorted, filter.sort)
+    activeRank = new Map(ranked.map((n, i) => [n.id, i]))
+    setSortOrder({ sort: filter.sort, rank: activeRank })
+  }
+  const filtered = useMemo(() => {
+    if (filter.sort === "default" || !activeRank) return applyFilter(sorted, filter)
+    const hasData = (n: Node) => Number(!!(n.online && n.metrics))
+    return sorted
+      .filter((n) => matches(n, filter))
+      .sort((a, b) => hasData(b) - hasData(a) || (activeRank.get(a.id) ?? Infinity) - (activeRank.get(b.id) ?? Infinity) || a.sort - b.sort || a.id - b.id)
+  }, [sorted, filter, activeRank])
+  const handleFilter = useCallback((next: ListFilter) => {
+    if (next.sort !== filter.sort || next.sort === "default") setSortOrder(null)
+    setFilter(next)
+  }, [filter.sort])
+  useEffect(() => {
+    if (route !== null) return
+    const target = "/" + writeFilter(filter)
+    if (location.pathname + location.search !== target) history.replaceState({}, "", target)
+  }, [filter, route])
+
+  /** 进详情 / 回列表。 */
+  const openNode = useCallback((id: number) => go(id), [go])
+  const openList = useCallback(() => go(null), [go])
+  /** 导航条、站名、面包屑：回到整张列表或某一组，搜索与其它筛选一并清掉，排序保留。 */
+  const visit = useCallback((g: string | null) => {
+    setFilter((f) => ({ ...DEFAULT_FILTER, sort: f.sort, g }))
+    go(null)
+  }, [go])
+  const search = (q: string) => {
+    setFilter((f) => ({ ...f, q }))
+    // 在别的页面上开始搜就回列表；清空输入框不算。
+    if (route !== null && q.trim()) go(null)
+  }
   const groups = groupsOf(sorted)
   const ungrouped = sorted.filter((n) => !n.group).length
-  // A tab that has since emptied or been renamed -- 未分组 included -- falls back
-  // to every node rather than to an empty page, and is forgotten, so a later
-  // group of the same name does not take the page over.
-  const current = group === null || (group === "" ? ungrouped > 0 : groups.includes(group)) ? group : null
-  if (current !== group) setGroup(current)
   const tabs = [
-    [null, "首页", sorted.length] as const,
+    [null, tr("首页", "Home"), sorted.length] as const,
     ...groups.map((g) => [g, g, sorted.filter((n) => n.group === g).length] as const),
-    ...(groups.length && ungrouped ? [["", "未分组", ungrouped] as const] : []),
+    ...(groups.length && ungrouped ? [["", tr("未分组", "Ungrouped"), ungrouped] as const] : []),
   ]
-  // A link to a list opens the whole of it, so a search left in the box is dropped.
-  const visit = (next: string | null) => {
-    setQuery("")
-    setGroup(next)
-    go(null)
-  }
+  // 这一组改名或清空了（地址栏里的旧链接也算）：退回首页，而不是一张空列表。
+  if (nodes && filter.g !== null && !tabs.some(([g]) => g === filter.g)) setFilter({ ...filter, g: null })
 
   // `/node/{id}` is a page people bookmark and share, so the tab needs the node's
   // name. The site name rather than a fixed string, since the hub lets an operator
   // rename the site.
+  //
+  // Nothing is written until `me` is in: while it is missing the only value we could
+  // write is the placeholder, and that shows up as the tab flipping through one more
+  // title on every load. One write, the right one — and it is remembered so that the
+  // next reload starts on the real name instead of the placeholder (index.html).
   useEffect(() => {
-    document.title = [selected?.name, me?.site_name || "Monitor"].filter(Boolean).join(" · ")
-  }, [selected?.name, me?.site_name])
+    if (!me) return
+    const siteName = me.site_name || "Monitor"
+    // Claim the tab: index.html's inline script fetches /api/me on a cold visit and may
+    // answer seconds later. Once this runs, that response must not overwrite the title —
+    // on `/node/{id}` it would drop the node name.
+    ;(window as unknown as { __titleOwned?: boolean }).__titleOwned = true
+    document.title = [selected?.name, siteName].filter(Boolean).join(" · ")
+    try {
+      localStorage.setItem(TITLE_CACHE_KEY, siteName)
+    } catch {
+      // Private mode / storage disabled: the tab still gets its title, reloads just
+      // fall back to the placeholder.
+    }
+  }, [selected?.name, me])
 
   // Only while there is nothing else to show. Once `me` has loaded, a later
   // failure belongs beside the page rather than over it.
   if (!me) return (
     <div className="grid min-h-svh place-items-center p-6 text-sm text-muted-foreground">
-      {meError ? <div className="space-y-3 text-center"><p role="alert">加载失败：{meError}</p><Button onClick={loadMe}>重试</Button></div> : "加载中…"}
+      {meError ? <div className="space-y-3 text-center"><p role="alert">{tr("加载失败：", "Failed to load: ")}{meError}</p><Button onClick={loadMe}>{tr("重试", "Retry")}</Button></div> : tr("加载中…", "Loading…")}
     </div>
   )
 
   // The status page is closed and nobody is signed in: redirect to the panel.
-  if (!me.public_page && !me.authed) return null
+  // （`=== false`：缺键不算关站，见上面 effect 里的说明。）
+  if (me.public_page === false && !me.authed) return null
 
   return (
+    // 纵向排下来、页脚吊在最后（main 吃满剩余高度）：机器少、内容比一屏短时，
+    // 署名也落在屏幕的右下角，而不是紧贴在列表底下浮在半空中。
     <div className="flex min-h-svh flex-col">
       <header>
         <div className="bg-brand text-white">
-          <div className="mx-auto flex max-w-[1280px] items-center justify-end gap-3 px-4 py-1.5 text-xs">
-            {/* The panel is a separate app built into the hub, not part of this
-                theme, so this is a navigation rather than a route. */}
-            <a className="hover:underline" href="/admin/">{me.authed ? "进入后台" : "登录"}</a>
+          <div className="mx-auto flex max-w-[1080px] items-center justify-end gap-3 px-4 py-1.5 text-xs">
+            {/* 后台是 hub 自带的另一个应用，所以是跳转而不是路由。 */}
+            <a className="tap tap-y-6 hover:underline" href="/admin/">{me.authed ? tr("进入后台", "Admin panel") : tr("登录", "Sign in")}</a>
+            {/* 本站 `/chicken/` 上真装了那座小鸡农场才出现（见 useLocalFarm）。 */}
+            {farmUrl && <><span aria-hidden>|</span><a className="tap tap-y-6 hover:underline" href={farmUrl}>{tr("农场", "Farm")}</a></>}
             <span aria-hidden>|</span>
-            <button className="hover:underline" onClick={toggleTheme}>{dark ? "浅色模式" : "深色模式"}</button>
+            <button className="tap tap-y-6 hover:underline" onClick={toggleTheme} data-theme-toggle="">{dark ? tr("浅色模式", "Light mode") : tr("深色模式", "Dark mode")}</button>
+            <span aria-hidden>|</span>
+            {/* 显示的是点下去会切到的那种语言；点回与浏览器一致的那一档＝重新跟浏览器走。 */}
+            <button className="tap tap-y-6 hover:underline" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:py-6">
-          {/* The site name is the way back to the list. */}
+        <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:py-5">
+          <h1 className="sr-only">{me.site_name || "Monitor"}</h1>
           <button className="flex min-w-0 items-center gap-2.5 text-brand-ink" onClick={() => visit(null)}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand text-white">
-              <Activity className="size-6" strokeWidth={2.5} />
-            </span>
+            <SiteIcon />
             <span className="truncate text-2xl font-bold sm:text-3xl">{me.site_name || "Monitor"}</span>
           </button>
-          {/* Filters the list as it is typed into; from a node's page, it leads
-              back to the list to do so. */}
-          <form
-            role="search"
-            className="flex w-full sm:w-96"
-            onSubmit={(e) => {
-              e.preventDefault()
-              go(null)
-            }}
-          >
+          <form role="search" className="flex w-full sm:w-96" onSubmit={(e) => { e.preventDefault(); go(null) }}>
             <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
                 type="search"
-                aria-label="搜索节点"
-                placeholder="搜索节点名称、地区、系统…"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value)
-                  if (open !== null && e.target.value.trim()) go(null)
-                }}
-                // 16px on a phone: iOS zooms the page into a smaller field.
+                aria-label={tr("搜索节点", "Search nodes")}
+                placeholder={tr("搜索名字、地区、系统、备注", "Search name, region, OS, notes")}
+                value={filter.q}
+                onChange={(e) => search(e.target.value)}
+                // 手机上 16px：再小 iOS 会在聚焦时放大整页。
                 className="h-8 w-full rounded-l-md border border-r-0 border-muted-foreground/60 bg-card pr-2 pl-7 text-base outline-none focus:border-brand sm:text-[13px]"
               />
             </div>
-            <button className="h-8 shrink-0 rounded-r-md bg-linear-to-b from-nav-from to-nav-to px-4 text-[13px] text-white hover:text-[#fc6]">搜索</button>
+            <button className="h-8 shrink-0 rounded-r-md bg-linear-to-b from-nav-from to-nav-to px-4 text-[13px] text-white hover:text-[#fc6]">{tr("搜索", "Search")}</button>
           </form>
         </div>
       </header>
 
-      {/* Outside the header, whose end would otherwise unstick it. */}
-      <div className="sticky top-0 z-10 mx-auto w-full max-w-[1280px] px-4">
-        <nav aria-label="分组" className="flex overflow-x-auto rounded-md bg-linear-to-b from-nav-from to-nav-to px-1 py-1 shadow-sm">
-          {tabs.map(([value, label, count]) => {
-            const active = open === null && current === value
-            return (
-              <button
-                // Group names are free text, so they carry a prefix no key of
-                // the 首页 tab can share.
-                key={value === null ? "*" : `=${value}`}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "shrink-0 rounded-md px-4 py-1.5 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-hover",
-                  active ? "bg-brand" : "hover:text-[#fc6]",
-                )}
-                onClick={() => visit(value)}
-              >
-                {label}
-                {nodes && <span className="tnum ml-1.5 text-xs opacity-80">{count}</span>}
-              </button>
-            )
-          })}
+      {/* 放在 header 外面：在里面的话，页头一滚走它就跟着走，吸不住顶。 */}
+      <div className="sticky top-0 z-20 mx-auto w-full max-w-[1080px] px-4">
+        <nav aria-label={tr("分组", "Groups")} className="header-tools flex overflow-x-auto rounded-md bg-linear-to-b from-nav-from to-nav-to p-1 shadow-sm">
+          {tabs.map(([g, label, count]) => (
+            // 分组名是站长随手写的，加前缀免得与「首页」撞 key。
+            <NavItem key={g === null ? "*" : `=${g}`} active={route === null && filter.g === g} onClick={() => visit(g)}>
+              {label}{nodes && <span className="tnum ml-1.5 text-xs opacity-80">{count}</span>}
+            </NavItem>
+          ))}
+          <NavItem active={comparing} onClick={() => go("compare")}>{tr("延迟对比", "Latency")}</NavItem>
         </nav>
       </div>
 
-      <main className="mx-auto w-full max-w-[1280px] space-y-3 px-4 py-3">
-        {error && <p className="text-sm text-destructive">{error}</p>}
+      <main className="mx-auto w-full max-w-[1080px] flex-1 space-y-3 px-4 py-3">
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
         {open !== null ? (
           !nodes ? (
-            <Skeleton className="h-96" />
+            <DetailSkeleton />
           ) : selected ? (
-            <Suspense fallback={<Skeleton className="h-96" />}>
-              <NodeDetail
-                node={selected}
-                historyDays={me.history_days ?? 7}
-                onHome={() => visit(null)}
-                onGroup={visit}
-              />
+            <Suspense fallback={<DetailSkeleton hasConnections={!!selected.metrics} />}>
+              {/* 整页详情：保留天数要一起给它（时间范围那排按钮按它生成）。 */}
+              <NodeDetail key={selected.id} node={selected} historyDays={me.history_days} onBack={() => visit(null)} onGroup={visit} />
             </Suspense>
           ) : (
             <p className="py-16 text-center text-sm text-muted-foreground">
-              节点不存在或未公开。<button className="underline" onClick={() => go(null)}>返回列表</button>
+              {tr("节点不存在或未公开。", "This node doesn't exist or isn't public. ")}<button className="underline" onClick={openList}>{tr("返回列表", "Back to list")}</button>
             </p>
           )
+        ) : comparing && nodes ? (
+          <Suspense fallback={<Skeleton className="h-96 w-full rounded-none" />}>
+            <ComparePage
+              nodes={sorted}
+              // 从对比页点进去，落在「网络延迟」页签（详情页挂载时读 ?tab=）：先 push 路径，再补查询串。
+              onOpen={(id) => { go(id); history.replaceState({}, "", `/node/${id}?tab=latency`) }}
+            />
+          </Suspense>
         ) : !nodes || !config ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-72" />
-            ))}
+          // 还在等节点列表：骨架与卡片网格同一版式。
+          // 高度跟着卡片来 —— 2026-10-20 卡片改成「三格读数（CPU / 内存 / 存储）+ 第四格两行速率」、
+          // 撤掉负载、整行上传下载与「网络」表名，流量行按参考站改成「左流量 ↕ 重置周期 ⟳ +
+          // 右已用/额度」、列表改成 1440 三列之后，卡片在桌面上 ~336×186（底注行恒定占位），骨架取 186 去贴（见 tools/verify_card_form）。
+          <div className="space-y-3">
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-[98px] rounded-none" />
+                ))}
+              </div>
+              <Skeleton className="h-[46px] w-full rounded-none" />
+            </div>
+            <div className="card-grid">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-[195px] rounded-none" />
+              ))}
+            </div>
           </div>
         ) : (
-          <NodeList
-            nodes={sorted}
-            group={current}
-            query={query}
-            summary={config.show_summary === true}
-            onOpen={go}
-          />
+          <>
+            {sorted.length > 0 && (
+              <Overview nodes={sorted} filter={filter} onChange={handleFilter} onResort={() => setSortOrder(null)} shown={filtered.length} tiles={config.show_summary === true} />
+            )}
+            <NodeList
+              nodes={filtered}
+              onOpen={openNode}
+              onWarm={warmDetail}
+              empty={sorted.length === 0 ? tr("还没有节点", "No nodes yet") : tr("没有符合条件的节点", "No nodes match the filters")}
+            />
+          </>
         )}
       </main>
 
-      <footer className="mt-auto px-4 pt-4 pb-8 text-center text-xs text-muted-foreground">
-        {me.site_name || "Monitor"} · 由{" "}
-        <a className="hover:text-destructive" href="https://github.com/monitor-probe/monitor" target="_blank" rel="noreferrer">monitor</a>
-        {" "}驱动
+      <footer className="px-4 pt-3 pb-8 text-center text-xs text-muted-foreground">
+        {me.site_name || "Monitor"} · {tr("主题", "Theme")}{" "}
+        <a className="hover:text-destructive" href={REPO_URL} target="_blank" rel="noreferrer">{tr("门户蓝", "Portal Blue")}</a>
       </footer>
       <ToTop />
     </div>
   )
 }
 
-/** Back to the top, once there is a way to go. */
+function NavItem({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      className={cn(
+        "shrink-0 rounded-md px-4 py-1.5 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-hover",
+        active ? "bg-brand" : "hover:text-[#fc6]",
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** 返回顶部：滚下去一截才出现。 */
 function ToTop() {
   const [shown, setShown] = useState(false)
   useEffect(() => {
@@ -330,48 +580,105 @@ function ToTop() {
   if (!shown) return null
   return (
     <button
-      aria-label="返回顶部"
-      title="返回顶部"
+      aria-label={tr("返回顶部", "Back to top")}
+      title={tr("返回顶部", "Back to top")}
       onClick={() => scrollTo({ top: 0, behavior: "smooth" })}
-      className="fixed right-4 bottom-8 z-10 grid size-9 place-items-center rounded-md bg-nav-to/80 text-white hover:bg-brand"
+      className="fixed right-4 bottom-8 z-20 grid size-9 place-items-center rounded-md bg-nav-to/80 text-white hover:bg-brand"
     >
       <ArrowUp className="size-4" />
     </button>
   )
 }
 
-// The summary covers the whole group whatever is searched for: its throughput
-// line is recorded per group.
-function NodeList({ nodes, group, query, summary, onOpen }: {
+/**
+ * 页头的站标：**就是站点图标本身**，而且用的是**标签页那条 `<link rel="icon">` 的地址**。
+ *
+ * hub 1.4.0 起这条路径由面板「设置 → 站点图标」管（没设时回落到主题自带的同名文件），
+ * 而且 hub 送 index.html 时会把它改写成 `?v=<内容摘要>` —— 所以「取哪张图」这件事在静态
+ * HTML 里就定下来了，主题只要沿用同一条地址即可：
+ *
+ *   · 页头与标签页是**同一个 URL** → 浏览器只取一次、缓存共用一份（弱链路上尤其重要，
+ *     以前两处各取一次会把页头那张挤掉）；
+ *   · 站长换了图，hub 给的版本号就变了，浏览器自己会重新取，不需要任何早跑脚本。
+ *
+ * 取不到就不占位：不留一枚破图。
+ */
+function SiteIcon() {
+  const [href] = useState(() => document.querySelector('link[rel~="icon"]')?.getAttribute("href") || "/favicon.svg")
+  const [src, setSrc] = useState(href)
+  const [broken, setBroken] = useState(false)
+  return (
+    <span className="size-10 shrink-0 overflow-hidden rounded-lg">
+      {!broken && (
+        <img
+          src={src}
+          alt=""
+          className="size-full object-cover"
+          onError={() => {
+            // 站点图标取不到时先退回主题自带的那份；两份都挂时**保留这枚 32px 占位**，
+            // 只把图撤掉 —— 原来直接 return null，顶栏左侧整块消失、站名跟着左移
+            // （2026-10-20 复审出）。
+            if (src !== "/favicon.svg") setSrc("/favicon.svg")
+            else setBroken(true)
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
+/**
+ * 列表**分批挂载**：先画一屏的量，剩下的分帧补上。
+ *
+ * 为什么不虚拟滚动：拿 100 台的夹具量过 —— 静置时每 5 秒一次的重渲染长任务是 **0**（卡片不多时
+ * 重渲染本来就是免费的），DOM 11457 也撑得住；**唯一**真花钱的是首屏那一次 **255ms** 的长任务
+ * （100 张卡片一次性挂上去）。虚拟滚动要处理变高卡片 + 响应式列数，改动大、风险高，却只为解决
+ * 一个不存在的稳态开销。把首屏那次摊成十几小块，效果一样、代价小得多。
+ *
+ * 每块 12 张（约 30ms，短于 50ms 的长任务线），块与块之间用 `setTimeout(0)` 让浏览器先画一帧。
+ * 少于一块的量（≤24 台）完全不改变行为 —— 护栏用的都是小夹具，不受影响。
+ *
+ * ★（2026-10-16）搜索删掉后不再有「筛选身份」可当重置键：台数变化只由 Math.min 夹一次、
+ *   进度不重置 —— 线上多/少一台不会让列表整段重挂（那正是 2026-10-15 修掉的闪烁）。
+ */
+function useProgressive(total: number, first = 24, step = 12): number {
+  const [limit, setLimit] = useState(first)
+  useEffect(() => {
+    if (limit >= total) return
+    const timer = setTimeout(() => setLimit((n) => Math.min(total, n + step)), 0)
+    return () => clearTimeout(timer)
+  }, [limit, total, step])
+  // 台数变少时只夹这一次，不改状态：下一帧台数回来了，仍旧从原来的进度接着长。
+  return Math.min(limit, total)
+}
+
+/**
+ * 卡片网格：把这批机器摊成「简约」卡片（本主题唯一一档），只管画。
+ * （2026-10-16 搜索整个删掉后，这里不再有筛选、描色与键盘光标。）
+ */
+function NodeList({ nodes, onOpen, onWarm, empty }: {
   nodes: Node[]
-  /** null is every node, "" the ungrouped. */
-  group: string | null
-  query: string
-  /** The operator's `show_summary` setting. */
-  summary: boolean
+  /** 列表为空时的那句话（没有节点 / 筛完一台不剩是两回事）。 */
+  empty: string
+  /** 进详情。 */
   onOpen: (id: number) => void
+  /** 指针/键盘刚落到某一张卡片上：把详情那块 chunk 先取回来（见 App 的 warmDetail）。 */
+  onWarm: () => void
 }) {
-  const inGroup = group === null ? nodes : nodes.filter((n) => (n.group ?? "") === group)
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = inGroup.filter((n) => {
-    const text = [n.name, n.country, n.os, n.group].join(" ").toLowerCase()
-    return words.every((w) => text.includes(w))
-  })
+  // 首屏先画一屏的量，剩下的分帧补上（见 useProgressive）。
+  const limit = useProgressive(nodes.length)
+  const list = nodes.slice(0, limit)
   return (
     <>
-      {summary && <Summary nodes={inGroup} group={group} />}
-      {shown.length === 0 ? (
-        <p className="border border-dashed bg-card py-16 text-center text-sm text-muted-foreground">
-          {nodes.length === 0 ? "还没有节点" : "没有匹配的节点"}
-        </p>
+      {nodes.length === 0 ? (
+        <p className="py-16 text-center text-sm text-muted-foreground">{empty}</p>
       ) : (
-        // Keyed by the tab, so a group's cards mount with its nodes as they are
-        // now rather than as each card last showed while it was off screen.
-        // Prefixed like the tabs: a group named "*" would otherwise share the
-        // 首页 tab's key and keep its cards.
-        <div key={group === null ? "*" : `=${group}`} className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {shown.map((n) => (
-            <NodeCard key={n.id} node={n} onOpen={onOpen} />
+        // ★2026-10-25：列数交给 `.card-grid`（auto-fit 324–400 + 居中）—— 断点按视口、版式按容器
+        //   那一版在 1100–1279 上把每张卡摊到 510 宽、700 左右摊到 637 宽，读数区空成一片。
+        //   同一份口径见 index.css 的 .card-grid 与 tools/probe_grid_band.mjs。
+        <div className="card-grid">
+          {list.map((n) => (
+            <NodeCard key={n.id} node={n} onOpen={onOpen} onWarm={onWarm} />
           ))}
         </div>
       )}
