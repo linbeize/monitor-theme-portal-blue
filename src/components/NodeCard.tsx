@@ -109,15 +109,24 @@ export function live(node: Node): boolean {
   return Boolean(node.online && node.metrics)
 }
 
-/**
- * 名字下面那行灰字：`系统 · 运行时间 34 天`（参考站的口径）。离线写「已离线」、从未接入写
- * 「未接入」、连上但还没上报写「在线」—— 四种处境在卡面上各自说得清，不都塞成「离线」。
- */
+/** 名字下面那行灰字：`系统 · 虚拟化 · 架构`。在线与否、多久了，在标题栏右端的 Status 里。 */
 export function metaLine(node: Node): string {
-  const state = node.metrics
-    ? tr(`运行时间 ${uptime(node.metrics.uptime)}`, `up ${uptime(node.metrics.uptime)}`)
-    : node.online ? tr("在线", "online") : deployed(node) ? tr("已离线", "offline") : tr("未接入", "not connected")
-  return [osName(node.os), state].filter(Boolean).join(" · ")
+  return [osName(node.os), node.virt !== "none" && node.virt, node.arch].filter(Boolean).join(" · ")
+}
+
+/** 标题栏右端那枚徽章：圆点 + 「在线 3 天 2 小时」/「离线 2 小时 30 分」/「未接入」。 */
+function Status({ node }: { node: Node }) {
+  const off = deployed(node) && !node.online
+  const gone = offlineSeconds(node)
+  const label = node.online
+    ? [tr("在线", "Up"), node.metrics && uptime(node.metrics.uptime)].filter(Boolean).join(" ")
+    : off ? [tr("离线", "Offline"), gone >= 60 && uptime(gone)].filter(Boolean).join(" ") : tr("未接入", "Not connected")
+  return (
+    <Badge variant="outline" className={"tnum shrink-0 gap-1.5 font-normal " + (off ? "border-down/40 text-down" : node.online ? "bg-card" : "text-muted-foreground")}>
+      <span className={"size-1.5 rounded-full " + (off ? "bg-down" : node.online ? "bg-ok" : "bg-muted-foreground/40")} aria-hidden />
+      {label}
+    </Badge>
+  )
 }
 
 /**
@@ -255,8 +264,8 @@ function trafficFoot(node: Node): [string, string] {
  * 列表里的那张卡片（本主题唯一的一档，2026-10-15 照站长给的参考站重排）。
  *
  * 从上到下五块（行距、字号按参考站校准过：名字那行是盒子的标题栏）。
- *   ① 身份行：旗子 + 名字（离线时右端一枚「已离线」徽章）；
- *   ② 一行灰字：系统 · 运行时间（四种处境的口径见 metaLine）；
+ *   ① 身份行：旗子 + 名字，右端在线时长（见 Status）；
+ *   ② 一行灰字：系统 · 虚拟化 · 架构；
  *   ③ 三格读数 CPU / 内存 / 存储 ＋ 第四格：上行 / 下行两行速率（没有表名，2026-10-20 站长
  *      第二轮要求去掉「网络」二字 —— 箭头已经说明了方向；累计总量在悬停说明里）；
  *   ④ 总流量：左「流量 ↕ 每月 N 日 ⇄」、右「已用 / 额度」，下面一条全宽进度条；
@@ -323,13 +332,7 @@ export const NodeCard = memo(function NodeCard({ node, onOpen, onWarm }: {
       }}
       className={"group min-w-0 cursor-pointer" + (deployed(node) && !node.online ? " border-down/50 [&>.portal-bar]:border-down/30 [&>.portal-bar]:bg-none [&>.portal-bar]:bg-down/8" : "")}
     >
-      {/* ① 身份行：旗子 + 名字（+ 离线徽章）。**没有状态点**。
-          ★那枚 8px 的绿 / 红点 2026-10-15 按站长的要求去掉了（「卡片上的国旗旁边的小圆点去掉」）：
-            在线与否现在只由**离线徽章**表达 —— 在线什么都不带、掉线才盖一枚「已离线」，
-            与原来「绿色点＝正常」相比少一处颜色噪音（一页 30 张卡就是 30 个绿点）。
-          ★`data-status`（on / off）改挂在**卡根**上（见下面那个 div）：它是护栏的锚点，
-            别再去卡里找那枚点（点没了，`querySelector('[data-status]')` 会返回 null）。
-          名字加粗一档（参考站是 600）。 */}
+      {/* ① 标题栏：旗子 + 名字，右端是在线时长。 */}
       <div className="portal-bar min-w-0">
         <Country node={node} />
         <h2 className="min-w-0 flex-1 text-sm leading-5 group-hover:text-destructive">
@@ -349,15 +352,11 @@ export const NodeCard = memo(function NodeCard({ node, onOpen, onWarm }: {
             <span className="block truncate">{node.name}</span>
           </a>
         </h2>
-        {/* 徽章只给「接入过、现在掉线」的机器：从未接入的卡片下面那行说明已经说清了，
-            连上但还没上报的更不该被盖上「已离线」。 */}
-        {deployed(node) && !node.online && (
-          <Badge className="shrink-0 bg-down/12 font-normal text-down">{tr("已离线", "Offline")}</Badge>
-        )}
+        <Status node={node} />
       </div>
 
       <div className="px-3 pt-2 pb-2.5">
-      {/* ② 系统 · 运行时间：与名字左对齐的一行灰字（@/lib/format 的 osName 去掉代号那截）。 */}
+      {/* ② 系统 · 虚拟化 · 架构：与名字左对齐的一行灰字。 */}
       <p className="truncate text-[11px] leading-4 text-muted-foreground">{metaLine(node)}</p>
 
       {/* One layout for both states: a disconnected node still knows its
