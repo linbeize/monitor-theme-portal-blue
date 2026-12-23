@@ -153,7 +153,7 @@ export function ComparePage({ nodes, onOpen }: {
       <div className="overflow-x-auto">
         <table className="w-full text-sm tabular-nums">
           <thead className="text-xs text-muted-foreground">
-            <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-normal">
+            <tr className="[&>th]:px-2 [&>th]:py-2.5 sm:[&>th]:px-3 [&>th]:font-normal">
               <th className="sticky left-0 z-10 border-r border-border/50 bg-card text-left">
                 <button type="button" onClick={() => setBy(null)} className={by === null ? "font-medium text-foreground" : "hover:text-foreground"}>
                   {tr("节点", "Node")}
@@ -182,7 +182,7 @@ export function ComparePage({ nodes, onOpen }: {
                   if (window.getSelection()?.toString()) return
                   onOpen(node.id)
                 }}
-                className="group cursor-pointer border-t transition-colors hover:bg-card-hover [&>td]:px-3 [&>td]:py-2"
+                className="group cursor-pointer border-t transition-colors hover:bg-card-hover [&>td]:px-2 [&>td]:py-2 sm:[&>td]:px-3"
               >
                 <td className="sticky left-0 z-10 border-r border-border/50 bg-card transition-colors group-hover:bg-card-hover">
                   <a
@@ -195,7 +195,8 @@ export function ComparePage({ nodes, onOpen }: {
                     className="flex items-center gap-2 whitespace-nowrap rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-foreground"
                   >
                     <Country node={node} />
-                    <span className={node.online ? "" : "text-muted-foreground"}>{node.name}</span>
+                    {/* 手机上名字限宽、最多两行，把横向空间让给线路。 */}
+                    <span title={node.name} className={`max-sm:line-clamp-2 max-sm:w-24 max-sm:text-[13px] max-sm:leading-4 max-sm:break-words max-sm:whitespace-normal ${node.online ? "" : "text-muted-foreground"}`}>{node.name}</span>
                   </a>
                 </td>
                 {columns.map((c) => {

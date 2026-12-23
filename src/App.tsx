@@ -436,7 +436,7 @@ export default function App() {
     <div className="flex min-h-svh flex-col">
       <header>
         <div className="bg-brand text-white">
-          <div className="mx-auto flex max-w-[1080px] items-center justify-end gap-3 px-4 py-1.5 text-xs">
+          <div className="mx-auto flex max-w-page items-center justify-end gap-3 px-4 py-1.5 text-xs">
             {/* 后台是 hub 自带的另一个应用，所以是跳转而不是路由。 */}
             <a className="tap tap-y-6 hover:underline" href="/admin/">{me.authed ? tr("进入后台", "Admin panel") : tr("登录", "Sign in")}</a>
             {/* 本站 `/chicken/` 上真装了那座小鸡农场才出现（见 useLocalFarm）。 */}
@@ -448,13 +448,14 @@ export default function App() {
             <button className="tap tap-y-6 hover:underline" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:py-5">
+        <div className="mx-auto flex max-w-page items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:py-5">
           <h1 className="sr-only">{me.site_name || "Monitor"}</h1>
-          <button className="flex min-w-0 items-center gap-2.5 text-brand-ink" onClick={() => visit(null)}>
+          {/* 手机上与搜索框同一行：站名最多占一半，太长就省略。 */}
+          <button className="flex max-w-1/2 min-w-0 shrink-0 items-center gap-2 text-brand-ink sm:max-w-none sm:shrink sm:gap-2.5" onClick={() => visit(null)}>
             <SiteIcon />
-            <span className="truncate text-2xl font-bold sm:text-3xl">{me.site_name || "Monitor"}</span>
+            <span className="truncate text-xl font-bold sm:text-3xl">{me.site_name || "Monitor"}</span>
           </button>
-          <form role="search" className="flex w-full sm:w-96" onSubmit={(e) => { e.preventDefault(); go(null) }}>
+          <form role="search" className="flex min-w-0 flex-1 sm:w-96 sm:flex-none" onSubmit={(e) => { e.preventDefault(); go(null) }}>
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
@@ -464,17 +465,18 @@ export default function App() {
                 value={filter.q}
                 onChange={(e) => search(e.target.value)}
                 // 手机上 16px：再小 iOS 会在聚焦时放大整页。
-                className="h-8 w-full rounded-l-md border border-r-0 border-muted-foreground/60 bg-card pr-2 pl-7 text-base outline-none focus:border-brand sm:text-[13px]"
+                className="h-8 w-full rounded-md border border-muted-foreground/60 bg-card pr-2 pl-7 text-base outline-none focus:border-brand sm:rounded-r-none sm:border-r-0 sm:text-[13px]"
               />
             </div>
-            <button className="h-8 shrink-0 rounded-r-md bg-linear-to-b from-nav-from to-nav-to px-4 text-[13px] text-white hover:text-[#fc6]">{tr("搜索", "Search")}</button>
+            {/* 边打边筛，手机上省掉这枚按钮。 */}
+            <button className="hidden h-8 shrink-0 rounded-r-md sm:block bg-linear-to-b from-nav-from to-nav-to px-4 text-[13px] text-white hover:text-[#fc6]">{tr("搜索", "Search")}</button>
           </form>
         </div>
       </header>
 
       {/* 导航条随页面滚走，不吸顶；要回来有右下角的「返回顶部」。 */}
-      <div className="mx-auto w-full max-w-[1080px] px-4">
-        <nav aria-label={tr("分组", "Groups")} className="header-tools flex overflow-x-auto rounded-md bg-linear-to-b from-nav-from to-nav-to p-1 shadow-sm">
+      <div className="mx-auto w-full max-w-page px-4">
+        <NavBar>
           {tabs.map(([g, label, count]) => (
             // 分组名是站长随手写的，加前缀免得与「首页」撞 key。
             <NavItem key={g === null ? "*" : `=${g}`} active={route === null && filter.g === g} onClick={() => visit(g)}>
@@ -482,10 +484,10 @@ export default function App() {
             </NavItem>
           ))}
           <NavItem active={comparing} onClick={() => go("compare")}>{tr("延迟对比", "Latency")}</NavItem>
-        </nav>
+        </NavBar>
       </div>
 
-      <main className="mx-auto w-full max-w-[1080px] flex-1 space-y-3 px-4 py-3">
+      <main className="mx-auto w-full max-w-page flex-1 space-y-3 px-4 py-3">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
         {open !== null ? (
@@ -518,14 +520,14 @@ export default function App() {
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-[98px] rounded-none" />
+                  <Skeleton key={i} className="h-[66px] rounded-none sm:h-[92px]" />
                 ))}
               </div>
-              <Skeleton className="h-[46px] w-full rounded-none" />
+              <Skeleton className="h-[76px] w-full rounded-none sm:h-[46px]" />
             </div>
             <div className="card-grid">
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-[195px] rounded-none" />
+                <Skeleton key={i} className="h-[187px] rounded-none" />
               ))}
             </div>
           </div>
@@ -553,13 +555,48 @@ export default function App() {
   )
 }
 
+/** 导航条：装不下时横向滑，右边渐隐提示后面还有；当前那项总是滑进视野。 */
+function NavBar({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const [more, setMore] = useState(false)
+  const sync = () => {
+    const el = ref.current
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+  }
+  const active = useRef<Element | null>(null)
+  // 每次渲染后对一遍：分组是随节点列表到的，宽度会变。
+  useEffect(() => {
+    sync()
+    const el = ref.current
+    const cur = el?.querySelector("[aria-current]") ?? null
+    if (!el || cur === active.current) return
+    active.current = cur
+    if (!cur) return
+    const box = el.getBoundingClientRect()
+    const item = cur.getBoundingClientRect()
+    if (item.right > box.right) el.scrollLeft += item.right - box.right
+    else if (item.left < box.left) el.scrollLeft += item.left - box.left
+  })
+  useEffect(() => {
+    addEventListener("resize", sync)
+    return () => removeEventListener("resize", sync)
+  }, [])
+  return (
+    <div className="rounded-md bg-linear-to-b from-nav-from to-nav-to p-1 shadow-sm">
+      <nav ref={ref} onScroll={sync} aria-label={tr("分组", "Groups")} className={cn("header-tools flex overflow-x-auto", more && "fade-right")}>
+        {children}
+      </nav>
+    </div>
+  )
+}
+
 function NavItem({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       aria-current={active ? "page" : undefined}
       onClick={onClick}
       className={cn(
-        "shrink-0 rounded-md px-4 py-1.5 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-hover",
+        "shrink-0 rounded-md px-3 py-1.5 sm:px-4 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-hover",
         active ? "bg-brand" : "hover:text-[#fc6]",
       )}
     >

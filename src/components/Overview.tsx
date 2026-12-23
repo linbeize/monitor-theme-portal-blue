@@ -40,7 +40,7 @@ export function Overview({ nodes, filter, onChange, onResort, shown, tiles }: {
         <CostTile nodes={nodes} />
       </div>}
 
-      <div className="portal-box flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+      <div className="portal-box flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 py-2 sm:px-3">
       {s.countries.length > 1 && (
         <div className="header-tools flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap" role="group" aria-label={tr("按地区筛选", "Filter by region")}>
           {s.countries.map(([cc, count]) => (
@@ -63,7 +63,7 @@ export function Overview({ nodes, filter, onChange, onResort, shown, tiles }: {
           ))}
         </div>
       )}
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <div className="flex gap-1" role="group" aria-label={tr("按状态筛选", "Filter by status")}>
           {STATUSES.map((st) => (
             <button
@@ -71,7 +71,7 @@ export function Overview({ nodes, filter, onChange, onResort, shown, tiles }: {
               type="button"
               aria-pressed={filter.st === st.key}
               onClick={() => set({ st: st.key })}
-              className={`h-7 rounded-md border px-2.5 text-xs transition-colors ${
+              className={`h-7 rounded-md border px-2 text-xs transition-colors sm:px-2.5 ${
                 filter.st === st.key ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:border-hover hover:text-foreground"
               }`}
             >
@@ -171,7 +171,7 @@ function SortMenu({ value, onChange, onResort }: {
         aria-expanded={open}
         aria-label={tr("排序", "Sort")}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-7 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs text-foreground outline-none transition-colors hover:border-hover focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="inline-flex h-7 items-center gap-1.5 rounded-md border bg-card px-2 text-xs text-foreground sm:px-2.5 outline-none transition-colors hover:border-hover focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         <span>{label}</span>
         <ChevronDown className={`size-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -218,9 +218,10 @@ function Tile({ label, value, sub, title }: {
 }) {
   return (
     <div className="portal-box min-w-0" title={title}>
-      <div className="portal-bar">{label}</div>
-      <div className="px-3 py-2">
-        <div className="tnum truncate text-base font-bold leading-6">{value}</div>
+      {/* 手机上标题不单占一条，四格压矮，让节点早点露出来。 */}
+      <div className="portal-bar max-sm:min-h-0 max-sm:border-0 max-sm:bg-none max-sm:pt-1.5 max-sm:pb-0 max-sm:text-xs max-sm:leading-4">{label}</div>
+      <div className="px-3 pb-1.5 sm:py-2">
+        <div className="tnum truncate text-base font-bold leading-5 sm:leading-6">{value}</div>
         <div className="tnum truncate text-xs text-muted-foreground">{sub}</div>
       </div>
     </div>
